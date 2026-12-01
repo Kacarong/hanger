@@ -396,6 +396,13 @@ span.note-fold { cursor: default; }
   .main { border-radius: 0; border: 0; }
   .menu-btn { display: inline-flex; }
   .table .hide-sm { display: none; }
+  /* 할 일 표: 제목 칸이 몇 글자 폭으로 줄지 않게 여백을 줄이고, 낱말 중간에서 줄을 바꾸지 않는다 */
+  .task-table th, .task-table td { padding-left: 6px; padding-right: 6px; }
+  .task-table th:first-child, .task-table td:first-child { padding-left: 12px; }
+  .task-table th:last-child, .task-table td:last-child { padding-right: 8px; }
+  .task-table .title { word-break: keep-all; overflow-wrap: break-word; }
+  .task-table .date-main { white-space: nowrap; }
+  .task-table .date-note { display: block; margin-left: 0; }
   .expense-table .when-sub, .class-table .when-sub { display: block; }
   .class-table .sub { white-space: normal; }
   .class-table .date-note { display: block; margin-left: 0; }

@@ -761,7 +761,7 @@ function taskRow(t, today, reload, withActions) {
     el("td", { className: "hide-sm" }, pill(t.kind, t.kind === "과제" ? "blue" : t.kind === "공부" ? "amber" : "gray")),
     withActions ? null : el("td", { className: "hide-sm muted", textContent: t.course || "—" }), // 할 일·과제 탭에는 과목 칸이 없다
     dueCell(t, today),
-    el("td", {}, taskStatus(t, today)),
+    el("td", { className: "hide-sm" }, taskStatus(t, today)), // 좁은 화면에서는 마감 칸의 "오늘·D-3" 이 같은 뜻이라 숨긴다
     withActions
       ? el(
           "td",
