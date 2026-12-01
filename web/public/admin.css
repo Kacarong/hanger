@@ -400,7 +400,8 @@ span.note-fold { cursor: default; }
   .task-table th, .task-table td { padding-left: 6px; padding-right: 6px; }
   .task-table th:first-child, .task-table td:first-child { padding-left: 12px; }
   .task-table th:last-child, .task-table td:last-child { padding-right: 8px; }
-  .task-table .title { word-break: keep-all; overflow-wrap: break-word; }
+  .task-table .title { word-break: keep-all; overflow-wrap: anywhere; }
+  .task-table .sub { max-width: 0; min-width: 100%; } /* 긴 메모가 칸을 넓히지 않고 칸 폭에서 … 로 잘리게 */
   .task-table .date-main { white-space: nowrap; }
   .task-table .date-note { display: block; margin-left: 0; }
   .expense-table .when-sub, .class-table .when-sub { display: block; }
