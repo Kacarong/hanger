@@ -1795,13 +1795,18 @@ function revealNote(id) {
   }
 }
 
+let noteListSeq = 0; // 목록은 가장 나중에 보낸 요청의 답만 그린다(탭을 빨리 옮기면 앞 탭의 답이 늦게 올 수 있다)
 async function loadNoteList() {
-  const list = await call("/api/notes?" + new URLSearchParams({ q: searchText(), space: NOTE_TABS[noteTab()] }));
+  const seq = ++noteListSeq;
+  const tab = noteTab();
+  const q = searchText();
+  const list = await call("/api/notes?" + new URLSearchParams({ q, space: NOTE_TABS[tab] }));
+  if (seq !== noteListSeq || noteTab() !== tab) return list; // 늦게 온 답: 화면은 그대로 두고, 부른 쪽(loadNotes)은 제 순번으로 거른다
   noteList = list;
   $("note-list").replaceChildren(
     ...(!list.length
-      ? [el("span", { className: "muted", textContent: searchText() ? "검색 결과가 없습니다." : "노트가 없습니다." })]
-      : searchText() ? list.map(noteLink) : noteTree(list)),
+      ? [el("span", { className: "muted", textContent: q ? "검색 결과가 없습니다." : "노트가 없습니다." })]
+      : q ? list.map(noteLink) : noteTree(list)),
   );
   if (noteId !== null) revealNote(noteId); // 검색을 지워 목록을 다시 그려도 연 노트가 접힌 곳에 숨지 않게
   return list;
