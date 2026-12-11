@@ -105,7 +105,8 @@ export type ClassChangeFields = Omit<ClassChangeRow, "id" | "created_at">;
 // so it shows up on the today screen and the calendar.
 export { BLOCK_TYPES, NOTE_MAX_BLOCKS, NOTE_MAX_TEXT, blockTitle, type Block } from "./blocks";
 // version goes up on every write; a save must name the version it started from (see saveNote).
-export type NoteRow = { id: number; title: string; blocks: Block[]; version: number; parent_id: number | null; created_at: string; updated_at: string };
+// space: which tab the note lives in ("" = 노트, else a NOTE_SPACES key such as "vacation").
+export type NoteRow = { id: number; title: string; blocks: Block[]; version: number; parent_id: number | null; space: string; created_at: string; updated_at: string };
 type NoteRecord = Omit<NoteRow, "blocks"> & { blocks: string };
 
 // A note that is a Notion page. snapshot: the page as this site last read it from (or wrote to) Notion,
@@ -334,6 +335,7 @@ export function openDb(path: string) {
   if (!noteCols.includes("version")) db.exec("ALTER TABLE notes ADD COLUMN version INTEGER NOT NULL DEFAULT 0");
   // parent_id: the note this one sits under in the list (the Notion import keeps Notion's page tree); NULL = top level.
   if (!noteCols.includes("parent_id")) db.exec("ALTER TABLE notes ADD COLUMN parent_id INTEGER");
+  if (!noteCols.includes("space")) db.exec("ALTER TABLE notes ADD COLUMN space TEXT NOT NULL DEFAULT ''");
   const notionCols = (db.query("PRAGMA table_info(notion_pages)").all() as { name: string }[]).map((c) => c.name);
   if (!notionCols.includes("kids")) db.exec("ALTER TABLE notion_pages ADD COLUMN kids TEXT NOT NULL DEFAULT '[]'");
   for (const [col, def] of [["snapshot", "TEXT NOT NULL DEFAULT ''"], ["title_prop", "TEXT NOT NULL DEFAULT 'title'"], ["icon", "TEXT NOT NULL DEFAULT ''"], ["props", "TEXT NOT NULL DEFAULT '[]'"], ["parent", "TEXT NOT NULL DEFAULT ''"]]) {
@@ -432,7 +434,7 @@ export function openDb(path: string) {
   const TASK_ORDER = "ORDER BY due_date IS NULL, due_date, due_time IS NULL, due_time, tasks.id";
   const notionRow = (r: NotionPageRecord): NotionPageRow => ({ ...r, kids: JSON.parse(r.kids), snapshot: r.snapshot ? JSON.parse(r.snapshot) : null, props: JSON.parse(r.props) });
   function getNote(id: number): NoteRow | null {
-    const r = db.query("SELECT id, title, blocks, version, parent_id, created_at, updated_at FROM notes WHERE id = ?").get(id) as NoteRecord | null;
+    const r = db.query("SELECT id, title, blocks, version, parent_id, space, created_at, updated_at FROM notes WHERE id = ?").get(id) as NoteRecord | null;
     return r ? { ...r, blocks: JSON.parse(r.blocks) as Block[] } : null;
   }
 
@@ -765,19 +767,20 @@ export function openDb(path: string) {
       db.query("DELETE FROM studies WHERE id = ?").run(id);
     },
     // Every note with its text, newest edit first (/api/search filters them).
-    noteTexts(): { id: number; title: string; text: string }[] {
-      return db.query("SELECT id, title, text FROM notes ORDER BY updated_at DESC, id DESC").all() as { id: number; title: string; text: string }[];
+    noteTexts(): { id: number; title: string; text: string; space: string }[] {
+      return db.query("SELECT id, title, text, space FROM notes ORDER BY updated_at DESC, id DESC").all() as { id: number; title: string; text: string; space: string }[];
     },
-    listNotes(q?: string): Pick<NoteRow, "id" | "title" | "parent_id" | "updated_at">[] {
+    // The notes of one tab (space "" = 노트).
+    listNotes(q?: string, space = ""): Pick<NoteRow, "id" | "title" | "parent_id" | "updated_at">[] {
       const like = `%${q ?? ""}%`;
-      return db.query("SELECT id, title, parent_id, updated_at FROM notes WHERE ? = '' OR title LIKE ? OR text LIKE ? ORDER BY updated_at DESC, id DESC").all(q ?? "", like, like) as Pick<NoteRow, "id" | "title" | "parent_id" | "updated_at">[];
+      return db.query("SELECT id, title, parent_id, updated_at FROM notes WHERE space = ? AND (? = '' OR title LIKE ? OR text LIKE ?) ORDER BY updated_at DESC, id DESC").all(space, q ?? "", like, like) as Pick<NoteRow, "id" | "title" | "parent_id" | "updated_at">[];
     },
     setNoteParent(id: number, parentId: number | null) {
       db.query("UPDATE notes SET parent_id = ? WHERE id = ?").run(parentId, id);
     },
     getNote,
-    insertNote: db.transaction((title: string, blocks: Block[], today: string): NoteRow => {
-      const id = (db.query("INSERT INTO notes (title) VALUES (?) RETURNING id").get(title) as { id: number }).id;
+    insertNote: db.transaction((title: string, blocks: Block[], today: string, space = ""): NoteRow => {
+      const id = (db.query("INSERT INTO notes (title, space) VALUES (?, ?) RETURNING id").get(title, space) as { id: number }).id;
       writeNote(id, title, blocks, today);
       return getNote(id)!;
     }),

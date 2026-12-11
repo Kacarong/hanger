@@ -1103,6 +1103,34 @@ test("캘린더: 구글이 꺼져 있으면 비어 있음(할 일·시험은 안
   }
 });
 
+test("노트 탭 나누기: 방학·취업 노트는 각 탭 목록에만, 하위 노트는 상위 노트의 탭으로, 검색 결과에 탭이 붙음", async () => {
+  const { call, db, cleanup } = makeApp({ googleEnabled: false });
+  try {
+    const cookie = ownerSession(db);
+    const req = (path: string, method: string, b?: object) => call(path, { method, cookie, headers: JSON_ORIGIN, body: b ? JSON.stringify(b) : undefined });
+    const make = async (b: object) => (await (await req("/api/notes", "POST", b)).json()) as { id: number; space: string };
+    const titles = async (q: string) => ((await (await req(`/api/notes?${q}`, "GET")).json()) as { title: string }[]).map((n) => n.title).sort();
+
+    const plain = await make({ title: "수업 메모 계획" });
+    const vac = await make({ title: "방학 계획", space: "vacation" });
+    const job = await make({ title: "취업 계획", space: "career" });
+    const sub = await make({ title: "토익", parent_id: job.id, space: "vacation" }); // parent wins
+    expect([plain.space, vac.space, job.space, sub.space]).toEqual(["", "vacation", "career", "career"]);
+    expect((await req("/api/notes", "POST", { title: "x", space: "nope" })).status).toBe(400);
+
+    expect(await titles("")).toEqual(["수업 메모 계획"]);
+    expect(await titles("space=vacation")).toEqual(["방학 계획"]);
+    expect(await titles("space=career")).toEqual(["취업 계획", "토익"]);
+    expect(await titles("space=career&q=토익")).toEqual(["토익"]);
+
+    const found = ((await (await req("/api/search?q=계획", "GET")).json()) as { notes: { title: string; space: string }[] }).notes;
+    expect(found.map((n) => [n.title, n.space]).sort()).toEqual([["방학 계획", "vacation"], ["수업 메모 계획", ""], ["취업 계획", "career"]]);
+    expect(((await (await req(`/api/notes/${vac.id}`, "GET")).json()) as { space: string }).space).toBe("vacation");
+  } finally {
+    cleanup();
+  }
+});
+
 test("노트: 블록 저장, 날짜 있는 체크박스는 할 일이 되어 오늘·캘린더에 나오고 양쪽이 서로 맞춰짐", async () => {
   const clock = new Date("2026-11-19T03:00:00Z");
   const { call, db, cleanup } = makeApp({ googleEnabled: false, now: () => clock });

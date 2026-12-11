@@ -13,6 +13,8 @@ const ICONS = {
   check: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/>',
   calendar: '<rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/>',
   note: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
+  briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 12.5h18"/>',
   folder: '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>',
   logout: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
@@ -1712,7 +1714,7 @@ async function mergeNote(id) {
 
 // 열어 둔 노트를 서버(노션에서 바뀐 것)와 맞춘다. 고치는 중이면 다음 저장 때 합친다.
 async function refreshNote() {
-  if (noteId === null || document.visibilityState !== "visible" || noteSaving || currentTab() !== "notes") return;
+  if (noteId === null || document.visibilityState !== "visible" || noteSaving || !(currentTab() in NOTE_TABS)) return;
   const id = noteId;
   const n = await call(`/api/notes/${id}`);
   if (id !== noteId || n.version <= noteVersion) return;
@@ -1746,10 +1748,16 @@ function showNoteNotion(n) {
 
 // 노트 목록은 노션처럼 상위 노트 밑에 하위 노트를 접어 둔 트리다(검색할 때는 맞는 노트만 평평하게).
 // 펼친 노트는 기억하고, 연 노트의 상위 노트는 늘 펼친다.
+// 노트 화면을 함께 쓰는 탭들과 각 탭의 노트 묶음(notes.space). 방학·취업 노트는 노션으로 보내지 않는다.
+const NOTE_TABS = { notes: "", vacation: "vacation", career: "career" };
+const noteTab = () => (currentTab() in NOTE_TABS ? currentTab() : "notes");
+const tabOfSpace = (space) => Object.keys(NOTE_TABS).find((k) => NOTE_TABS[k] === space) ?? "notes";
+const lastNoteKey = () => (NOTE_TABS[noteTab()] ? `note:${NOTE_TABS[noteTab()]}` : "note");
+
 let noteList = [];
 const openNotes = new Set(JSON.parse(localStorage.getItem("noteOpen") || "[]"));
 function noteLink(n) {
-  const a = el("a", { href: `#notes/${n.id}`, className: n.id === noteId ? "active" : "" }, n.title || "제목 없음", el("small", { textContent: noteTime(n.updated_at) }));
+  const a = el("a", { href: `#${noteTab()}/${n.id}`, className: n.id === noteId ? "active" : "" }, n.title || "제목 없음", el("small", { textContent: noteTime(n.updated_at) }));
   a.dataset.id = n.id;
   return a;
 }
@@ -1788,7 +1796,7 @@ function revealNote(id) {
 }
 
 async function loadNoteList() {
-  const list = await call("/api/notes?" + new URLSearchParams({ q: searchText() }));
+  const list = await call("/api/notes?" + new URLSearchParams({ q: searchText(), space: NOTE_TABS[noteTab()] }));
   noteList = list;
   $("note-list").replaceChildren(
     ...(!list.length
@@ -1809,7 +1817,7 @@ async function loadNotes() {
     try {
       await saveNote();
     } catch (e) {
-      if (noteId !== null) history.replaceState(null, "", `#notes/${noteId}`); // 지금 노트에 머문다
+      if (noteId !== null) history.replaceState(null, "", `#${noteTab()}/${noteId}`); // 지금 노트에 머문다
       $("note-delete").hidden = noteId === null; // the bar was rebuilt by showTab
       $("note-sub").hidden = noteId === null;
       showError("노트를 저장하지 못해 다른 노트를 열지 않았습니다: " + e.message);
@@ -1817,11 +1825,17 @@ async function loadNotes() {
     }
     const list = await loadNoteList();
     if (seq !== noteLoadSeq) return;
-    const wanted = [Number(location.hash.split("/")[1]), noteId, Number(localStorage.getItem("note")), list[0]?.id].filter(Boolean);
+    const asked = Number(location.hash.split("/")[1]);
+    const wanted = [asked, noteId, Number(localStorage.getItem(lastNoteKey())), list[0]?.id].filter(Boolean);
     let note = null;
     for (const id of new Set(wanted)) {
       note = await call(`/api/notes/${id}`).catch(() => null);
       if (seq !== noteLoadSeq) return; // a newer navigation took over
+      if (note && note.space !== NOTE_TABS[noteTab()]) {
+        // 다른 탭의 노트: 주소로 고른 것(할 일·검색의 링크)이면 그 탭으로 가서 열고, 아니면 건너뛴다.
+        if (id === asked) return location.replace(`#${tabOfSpace(note.space)}/${id}`);
+        note = null;
+      }
       if (note) break;
     }
     noteId = note?.id ?? null;
@@ -1833,8 +1847,8 @@ async function loadNotes() {
     $("note-sub").hidden = !note;
     document.querySelectorAll("#note-list a").forEach((a) => a.classList.toggle("active", Number(a.dataset.id) === noteId));
     if (note) revealNote(note.id);
-    if (!note) return localStorage.removeItem("note");
-    localStorage.setItem("note", note.id);
+    if (!note) return localStorage.removeItem(lastNoteKey());
+    localStorage.setItem(lastNoteKey(), note.id);
     $("note-title").value = note.title;
     noteBase = { title: note.title, blocks: note.blocks };
     noteLinks = note.links ?? {};
@@ -1854,10 +1868,10 @@ async function loadNotes() {
 
 async function newNote(under = null) {
   await saveNote(); // 저장하지 못하면 지금 노트에 머문다
-  const n = await call("/api/notes", { method: "POST", body: under ? { parent_id: under } : {} });
+  const n = await call("/api/notes", { method: "POST", body: under ? { parent_id: under } : { space: NOTE_TABS[noteTab()] } });
   if (under) openNotes.add(under), localStorage.setItem("noteOpen", JSON.stringify([...openNotes]));
   focusTitle = true;
-  location.hash = `#notes/${n.id}`;
+  location.hash = `#${noteTab()}/${n.id}`;
   if (n.warning) setTimeout(() => showError(n.warning), 300);
 }
 
@@ -1871,9 +1885,9 @@ async function deleteNote() {
   noteDirty = false;
   await call(`/api/notes/${noteId}`, { method: "DELETE" });
   noteId = null;
-  localStorage.removeItem("note");
-  if (location.hash === "#notes") await loadNotes();
-  else location.hash = "#notes";
+  localStorage.removeItem(lastNoteKey());
+  if (location.hash === `#${noteTab()}`) await loadNotes();
+  else location.hash = `#${noteTab()}`;
 }
 
 // 노션 연동 창: 연결 상태, 토큰, 새 노트를 만들 노션 페이지. 맞추는 중이면 1초마다 진행을 묻는다.
@@ -1919,7 +1933,7 @@ const matches = (t, q) => !q || [t.title, t.course, t.note].some((v) => (v ?? ""
 // [종류, 제목, 아이콘, 줄 글자(제목, 아랫줄), 갈 주소, 가서 열 것]
 const when = (date, time) => (date ? md(date) + (time ? ` ${time}` : "") : "");
 const SEARCH_GROUPS = [
-  ["notes", "노트", "note", (n) => [n.title || "제목 없음", n.snippet], (n) => `#notes/${n.id}`, null],
+  ["notes", "노트", "note", (n) => [n.title || "제목 없음", n.snippet], (n) => `#${tabOfSpace(n.space)}/${n.id}`, null],
   ["tasks", "할 일·과제", "check", (t) => [t.title, [t.kind, t.course, when(t.due_date, t.due_time), t.done && "끝냄"]], () => "#tasks", openTaskDialog],
   ["exams", "시험", "exam", (e) => [examName(e), [e.course && e.title, when(e.date, e.time), e.place]], () => "#exams", openExamDialog],
   ["studies", "공부", "book", (s) => [s.title, [s.course, s.date && md(s.date), s.done && "끝냄"]], () => "#studies", openStudyDialog],
@@ -2001,16 +2015,9 @@ const tabs = {
   timetable: { title: "시간표", load: () => loadTimetable(), actions: () => [] },
   classes: { title: "수업일정", load: () => loadClasses(), actions: () => [el("button", { className: "btn primary", type: "button", onclick: () => openClassDialog() }, icon("plus"), "바뀐 수업 기록", el("kbd", { textContent: "N" }))] },
   expenses: { title: "지출", load: () => loadExpenses(), actions: () => [el("button", { className: "btn primary", type: "button", onclick: () => openExpenseDialog() }, icon("plus"), "새 지출", el("kbd", { textContent: "N" }))] },
-  notes: {
-    title: "노트",
-    load: () => loadNotes(),
-    actions: () => [
-      el("button", { className: "btn ghost danger", type: "button", id: "note-delete", title: "노트 삭제", ariaLabel: "노트 삭제", hidden: true, onclick: () => deleteNote().catch(showError) }, icon("trash")),
-      el("button", { className: "btn", type: "button", onclick: openNotion }, icon("download"), "노션 연동"),
-      el("button", { className: "btn", type: "button", id: "note-sub", hidden: true, title: "지금 노트 아래에 하위 노트 만들기", onclick: () => newNote(noteId).catch(showError) }, icon("plus"), "하위 노트"),
-      el("button", { className: "btn primary", type: "button", onclick: () => newNote().catch(showError) }, icon("plus"), "새 노트", el("kbd", { textContent: "N" })),
-    ],
-  },
+  notes: { title: "노트", load: () => loadNotes(), actions: () => noteActions(true) },
+  vacation: { title: "방학", load: () => loadNotes(), actions: () => noteActions(false) },
+  career: { title: "취업", load: () => loadNotes(), actions: () => noteActions(false) },
   pdf: { title: "파일 편집기", load: () => loadPdfTools(), actions: () => [] },
   scholarship: {
     title: "장학금",
@@ -2044,6 +2051,12 @@ const tabs = {
     ],
   },
 };
+const noteActions = (notion) => [
+  el("button", { className: "btn ghost danger", type: "button", id: "note-delete", title: "노트 삭제", ariaLabel: "노트 삭제", hidden: true, onclick: () => deleteNote().catch(showError) }, icon("trash")),
+  notion ? el("button", { className: "btn", type: "button", onclick: openNotion }, icon("download"), "노션 연동") : null,
+  el("button", { className: "btn", type: "button", id: "note-sub", hidden: true, title: "지금 노트 아래에 하위 노트 만들기", onclick: () => newNote(noteId).catch(showError) }, icon("plus"), "하위 노트"),
+  el("button", { className: "btn primary", type: "button", onclick: () => newNote().catch(showError) }, icon("plus"), "새 노트", el("kbd", { textContent: "N" })),
+].filter(Boolean);
 const newTaskBtn = () => el("button", { className: "btn primary", type: "button", onclick: () => openTaskDialog() }, icon("plus"), "새 할 일", el("kbd", { textContent: "N" }));
 
 let pdfTools = null;
@@ -2137,7 +2150,8 @@ const currentTab = () => {
 };
 function showTab() {
   const name = currentTab();
-  for (const key of Object.keys(tabs)) $(`tab-${key}`).hidden = key !== name;
+  const pane = (key) => $(`tab-${key in NOTE_TABS ? "notes" : key}`); // 방학·취업은 노트 화면을 함께 쓴다
+  for (const key of Object.keys(tabs)) pane(key).hidden = pane(key) !== pane(name);
   document.querySelectorAll(".nav-item[data-tab]").forEach((a) => a.classList.toggle("active", a.dataset.tab === name));
   $("main").classList.remove("nav-open");
   $("page-title").textContent = tabs[name].title;
@@ -2435,7 +2449,7 @@ async function init() {
       if (currentTab() === "files") {
         $("q").value = $("global-search").value;
         loadList().catch(showError);
-      } else if (currentTab() === "notes") loadNoteList().catch(showError);
+      } else if (currentTab() in NOTE_TABS) loadNoteList().catch(showError);
       else tabs[currentTab()].load().catch(showError);
     }, 200);
   };
@@ -2453,7 +2467,7 @@ async function init() {
   document.addEventListener("keydown", (ev) => {
     if (ev.target.closest?.("input, textarea, select, dialog") || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if (ev.key === "/") (ev.preventDefault(), $("global-search").focus());
-    else if (ev.key.toLowerCase() === "n" && currentTab() === "notes") (ev.preventDefault(), newNote().catch(showError));
+    else if (ev.key.toLowerCase() === "n" && currentTab() in NOTE_TABS) (ev.preventDefault(), newNote().catch(showError));
     else if (ev.key.toLowerCase() === "n" && currentTab() === "portfolio") (ev.preventDefault(), openItemDialog());
     else if (ev.key.toLowerCase() === "n" && currentTab() === "exams") (ev.preventDefault(), openExamDialog());
     else if (ev.key.toLowerCase() === "n" && currentTab() === "expenses") (ev.preventDefault(), openExpenseDialog());

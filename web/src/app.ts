@@ -17,6 +17,7 @@ const CALENDAR_MAX_DAYS = 62; // longest range /api/calendar serves (a 6-week mo
 const UPCOMING_DAYS = 3; // 과제 due within this many days show up on the today screen
 const EXAM_DAYS = 14; // exams within this many days show up on the today screen
 const SEARCH_LIMIT = 20; // results of each kind /api/search gives
+const NOTE_SPACES = ["", "vacation", "career"]; // note tabs: 노트, 방학, 취업 (notes.space)
 const PUBLIC_DIR = join(import.meta.dir, "..", "public");
 
 export type AppConfig = {
@@ -972,7 +973,7 @@ ${body || `<section class="works"><p class="empty reveal">${mine ? "아직 포�
         return ((from ? "…" : "") + text.slice(from, from + 100)).replace(/\s+/g, " ").trim();
       };
       return json({
-        notes: take(db.noteTexts(), (n) => has(n.title, n.text)).map((n) => ({ id: n.id, title: n.title, snippet: snippet(n.text) })),
+        notes: take(db.noteTexts(), (n) => has(n.title, n.text)).map((n) => ({ id: n.id, title: n.title, space: n.space, snippet: snippet(n.text) })),
         tasks: take(db.listTasks({}).sort((a, b) => a.done - b.done), (t) => has(t.title, t.course, t.note)),
         exams: take(db.listExams(), (e) => has(e.title, e.course, e.place, e.scope, e.note)),
         studies: take(db.listStudies(), (s) => has(s.title, s.course)),
@@ -982,16 +983,19 @@ ${body || `<section class="works"><p class="empty reveal">${mine ? "아직 포�
     }
 
     if (path === "/api/notes" && method === "GET") {
-      return json(db.listNotes(url.searchParams.get("q")?.trim() || undefined));
+      return json(db.listNotes(url.searchParams.get("q")?.trim() || undefined, url.searchParams.get("space") ?? ""));
     }
 
     if (path === "/api/notes" && method === "POST") {
       const b = await body(req);
       const parent = b.parent_id === undefined || b.parent_id === null ? null : db.getNote(Number(b.parent_id));
       if (b.parent_id !== undefined && b.parent_id !== null && !parent) return json({ error: "상위 노트를 찾을 수 없습니다" }, 404);
+      // A sub-note stays in its parent's tab. Notes of the other tabs (방학, 취업) stay on this site.
+      const space = parent ? parent.space : str(b.space, 20);
+      if (!NOTE_SPACES.includes(space)) return json({ error: "없는 노트 탭입니다" }, 400);
       // Under a Notion page (the parent note's page, or the page chosen for new notes) it becomes a Notion page too.
-      const notionParent = parent ? notion.pageOf(parent.id)?.page_id : db.getSetting("notion_root");
-      const n = db.insertNote(str(b.title, 200), [{ id: crypto.randomUUID().slice(0, 8), type: "p", text: "" }], today());
+      const notionParent = parent ? notion.pageOf(parent.id)?.page_id : space ? null : db.getSetting("notion_root");
+      const n = db.insertNote(str(b.title, 200), [{ id: crypto.randomUUID().slice(0, 8), type: "p", text: "" }], today(), space);
       if (parent) db.setNoteParent(n.id, parent.id);
       let warning: string | undefined;
       if (notionParent && notion.status().connected) {
