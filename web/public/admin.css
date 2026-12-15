@@ -142,6 +142,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .pill.amber { background: var(--amber-bg); color: var(--amber); }
 .pill.gray { color: var(--muted); }
 .pill.white { color: #fff; }
+.pill.prio { height: 18px; padding: 0 6px; margin-right: 6px; font-size: 11px; vertical-align: 1px; }
 .tag { display: inline-block; margin: 0 4px 2px 0; padding: 1px 6px; border-radius: 4px; background: var(--gray-bg); color: var(--fg-2); font-size: 12px; }
 
 .backup-list { max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }

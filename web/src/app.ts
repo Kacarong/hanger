@@ -3,7 +3,7 @@ import { mkdirSync, existsSync, readdirSync, readFileSync, rmSync } from "node:f
 import { join, relative } from "node:path";
 import { cleanBlocks, editRuns, richOrNone } from "./blocks";
 import { noteHtml } from "./note-html";
-import { ATTACH_TARGETS, CATEGORIES, CLASS_CHANGE_KINDS, COURSE_COLORS, EXAM_COLORS, EXPENSE_KINDS, GRADES, TERMS, SECTION_LAYOUTS, TASK_CATEGORIES, TASK_KINDS, type AttachedFile, type Block, type ClassChangeFields, type CourseFields, type CourseTime, type Db, type ExamFields, type ExpenseFields, type ExpenseRow, type FileRow, type PortfolioFields, type PortfolioItem, type StudyFields, type TaskFields } from "./db";
+import { ATTACH_TARGETS, CATEGORIES, CLASS_CHANGE_KINDS, COURSE_COLORS, EXAM_COLORS, EXPENSE_KINDS, GRADES, TERMS, SECTION_LAYOUTS, TASK_CATEGORIES, TASK_KINDS, TASK_PRIORITIES, type AttachedFile, type Block, type ClassChangeFields, type CourseFields, type CourseTime, type Db, type ExamFields, type ExpenseFields, type ExpenseRow, type FileRow, type PortfolioFields, type PortfolioItem, type StudyFields, type TaskFields } from "./db";
 import { createBackup } from "./backup";
 import { eventWhen } from "./gcal";
 import { GoogleError, type CalendarEvent, type EventBody, type Google } from "./google";
@@ -264,6 +264,10 @@ export function createApp(cfg: AppConfig, db: Db, google: Google) {
     if ("category" in b) {
       if (b.category !== "" && !TASK_CATEGORIES.includes(b.category as string)) return "카테고리가 올바르지 않습니다";
       out.category = b.category as string;
+    }
+    if ("priority" in b) {
+      if (!TASK_PRIORITIES.includes(b.priority as number)) return "우선순위가 올바르지 않습니다";
+      out.priority = b.priority as number;
     }
     if ("title" in b) {
       out.title = str(b.title, 200);
@@ -750,7 +754,7 @@ ${body || `<section class="works"><p class="empty reveal">${mine ? "아직 포�
       const f = taskFields(await body(req));
       if (typeof f === "string") return json({ error: f }, 400);
       if (!f.title) return json({ error: "제목을 입력해 주세요" }, 400);
-      return json(db.insertTask({ kind: "할 일", category: "", course: "", due_date: null, due_time: null, note: "", ...f, title: f.title }), 201);
+      return json(db.insertTask({ kind: "할 일", category: "", priority: 0, course: "", due_date: null, due_time: null, note: "", ...f, title: f.title }), 201);
     }
 
     // 시험: every exam (soonest first; the client splits off past ones).

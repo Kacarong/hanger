@@ -745,6 +745,15 @@ function dueCell(t, today) {
   return el("td", {}, main, el("span", { className: `date-note ${note[1]}`, textContent: note[0] }));
 }
 
+// 우선순위: 0 없음, 1 낮음, 2 보통, 3 높음. 끝낸 일에는 표시하지 않는다.
+const PRIORITY = { 3: ["높음", "orange"], 2: ["보통", "amber"], 1: ["낮음", "gray"] };
+const priorityPill = (t) => {
+  if (t.done || !PRIORITY[t.priority]) return null;
+  const p = pill(PRIORITY[t.priority][0], PRIORITY[t.priority][1] + " prio");
+  p.title = "우선순위 " + PRIORITY[t.priority][0];
+  return p;
+};
+
 function taskRow(t, today, reload, withActions) {
   const update = (patch) => call(`/api/tasks/${t.id}`, { method: "PATCH", body: patch }).then(reload, showError);
   return el(
@@ -754,6 +763,7 @@ function taskRow(t, today, reload, withActions) {
     el(
       "td",
       {},
+      priorityPill(t),
       el("span", { className: "title" + (t.done ? " done" : ""), textContent: t.title }),
       t.files ? el("span", { className: "clip", title: `첨부 파일 ${t.files}개` }, icon("clip"), String(t.files)) : null,
       t.note ? el("span", { className: "sub", textContent: t.note }) : null,
@@ -787,6 +797,7 @@ function openTaskDialog(t = null) {
   $("task-kind").value = t?.kind ?? taskKinds[0];
   // A new task from the 할 일·과제 tab starts in the category shown there.
   $("task-category").value = t ? t.category : currentTab() === "tasks" && taskCategory() !== "*" ? taskCategory() : "";
+  $("task-priority").value = String(t?.priority ?? 0);
   $("task-title").value = t?.title ?? "";
   $("task-date").value = t?.due_date ?? ($("task-category").value === TODAY_CATEGORY ? seoulToday() : "");
   $("task-time").value = t?.due_time ?? "";
@@ -856,7 +867,8 @@ async function loadTasks() {
   $("task-overdue").replaceChildren(...(today.overdue.length ? [overdueBtn(today.overdue, today.date, reload)] : []));
   const q = searchText();
   const shown = tasks.filter((x) => matches(x, q) && (taskCategory() === "*" || x.category === taskCategory()));
-  // One group per category, in the fixed order, 분류 없음 last.
+  // One group per category, in the fixed order, 분류 없음 last. In a group, higher priority first (then by due date, as the server sorts).
+  shown.sort((a, b) => b.priority - a.priority);
   const groups = [...taskCategories, ""].map((c) => [c || "분류 없음", shown.filter((x) => x.category === c)]).filter(([, items]) => items.length);
   $("task-list").replaceChildren(
     ...(groups.length
@@ -2258,7 +2270,7 @@ async function init() {
   document.querySelectorAll("dialog [data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));
   $("task-form").onsubmit = async (ev) => {
     ev.preventDefault();
-    const body = { kind: $("task-kind").value, category: $("task-category").value, title: $("task-title").value, note: $("task-note").value };
+    const body = { kind: $("task-kind").value, category: $("task-category").value, priority: Number($("task-priority").value), title: $("task-title").value, note: $("task-note").value };
     // 꾸준히 할 일은 날짜·시간 없이 저장한다. 노트에서 온 할 일은 날짜를 지우면 할 일에서 빠지므로 그대로 둔다.
     if (!$("task-when").hidden) Object.assign(body, { due_date: $("task-date").value, due_time: $("task-time").value });
     else if (!editingTask?.note_id) Object.assign(body, { due_date: "", due_time: "" });

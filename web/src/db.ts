@@ -35,6 +35,7 @@ export type TaskRow = {
   id: number;
   kind: string; // TASK_KINDS
   category: string; // TASK_CATEGORIES, or "" for 분류 없음
+  priority: number; // 0 none, 1 낮음, 2 보통, 3 높음
   title: string;
   course: string; // 과목, mainly for 과제
   due_date: string | null; // YYYY-MM-DD in Asia/Seoul
@@ -53,7 +54,8 @@ export type TaskRow = {
 export const TASK_KINDS = ["할 일", "과제", "공부"];
 // The 할 일·과제 tab groups tasks by these; a task may have none ("").
 export const TASK_CATEGORIES = ["오늘 할 일", "꾸준히 할 일", "나중에 할 일"];
-export type TaskFields = Pick<TaskRow, "kind" | "category" | "title" | "course" | "due_date" | "due_time" | "note">;
+export const TASK_PRIORITIES = [0, 1, 2, 3];
+export type TaskFields = Pick<TaskRow, "kind" | "category" | "priority" | "title" | "course" | "due_date" | "due_time" | "note">;
 
 // An exam on the 시험 tab.
 export type ExamRow = {
@@ -299,6 +301,7 @@ export function openDb(path: string) {
   if (!taskCols.includes("note_id")) db.exec("ALTER TABLE tasks ADD COLUMN note_id INTEGER; ALTER TABLE tasks ADD COLUMN block_id TEXT;");
   db.exec("CREATE INDEX IF NOT EXISTS tasks_note ON tasks (note_id)");
   if (!taskCols.includes("category")) db.exec("ALTER TABLE tasks ADD COLUMN category TEXT NOT NULL DEFAULT ''");
+  if (!taskCols.includes("priority")) db.exec("ALTER TABLE tasks ADD COLUMN priority INTEGER NOT NULL DEFAULT 0");
   const examCols = (db.query("PRAGMA table_info(exams)").all() as { name: string }[]).map((c) => c.name);
   if (!examCols.includes("color")) db.exec("ALTER TABLE exams ADD COLUMN color TEXT NOT NULL DEFAULT ''");
   if (!taskCols.includes("study_id")) db.exec("ALTER TABLE tasks ADD COLUMN study_id INTEGER");
@@ -634,7 +637,7 @@ export function openDb(path: string) {
     },
     insertTask(t: TaskFields): TaskRow {
       const id = (
-        db.query("INSERT INTO tasks (kind, category, title, course, due_date, due_time, note) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id").get(t.kind, t.category, t.title, t.course, t.due_date, t.due_time, t.note) as { id: number }
+        db.query("INSERT INTO tasks (kind, category, priority, title, course, due_date, due_time, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id").get(t.kind, t.category, t.priority, t.title, t.course, t.due_date, t.due_time, t.note) as { id: number }
       ).id;
       return db.query(`${TASK_SELECT} WHERE tasks.id = ?`).get(id) as TaskRow;
     },

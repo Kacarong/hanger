@@ -643,16 +643,18 @@ test("할 일·과제: 추가 → 오늘 화면 분류 → 완료 → 수정·�
     };
     const late = (await add({ title: "지난 할 일", due_date: "2026-11-17" })).task;
     const todayTodo = (await add({ title: "장보기", due_date: "2026-11-19", due_time: "18:00" })).task;
-    const soon = (await add({ kind: "과제", title: "레포트", course: "디자인사", due_date: "2026-11-22", due_time: "23:59" })).task;
+    const soon = (await add({ kind: "과제", title: "레포트", course: "디자인사", due_date: "2026-11-22", due_time: "23:59", priority: 3 })).task;
     await add({ kind: "과제", title: "먼 과제", due_date: "2026-11-30" });
     await add({ title: "먼 할 일", due_date: "2026-11-21" }); // 할 일 only shows on its own day
     await add({ title: "날짜 없는 할 일" });
     expect(todayTodo).toMatchObject({ kind: "할 일", due_time: "18:00", done: 0 });
-    expect(soon).toMatchObject({ kind: "과제", course: "디자인사" });
+    expect(soon).toMatchObject({ kind: "과제", course: "디자인사", priority: 3 });
     expect(todayTodo.category).toBe(""); // no category unless one is picked
     const daily = (await add({ title: "운동", category: "꾸준히 할 일" })).task;
     expect(daily.category).toBe("꾸준히 할 일");
     expect((await add({ title: "x", category: "언젠가" })).status).toBe(400);
+    expect(todayTodo.priority).toBe(0); // no priority unless one is picked
+    for (const priority of [4, -1, "높음", 1.5]) expect((await add({ title: "x", priority })).status).toBe(400);
 
     expect((await add({ title: "" })).status).toBe(400);
     expect((await add({ title: "x", kind: "숙제" })).status).toBe(400);
@@ -679,6 +681,8 @@ test("할 일·과제: 추가 → 오늘 화면 분류 → 완료 → 수정·�
     expect(await (await patch(daily.id, { category: "나중에 할 일" })).json()).toMatchObject({ category: "나중에 할 일", title: "운동" });
     expect(await (await patch(daily.id, { category: "" })).json()).toMatchObject({ category: "" });
     expect((await patch(daily.id, { category: "오늘" })).status).toBe(400);
+    expect(await (await patch(daily.id, { priority: 1 })).json()).toMatchObject({ priority: 1, category: "", title: "운동" });
+    expect((await patch(daily.id, { priority: "1" })).status).toBe(400);
     expect((await call(`/api/tasks/${daily.id}`, { method: "DELETE", cookie, headers: JSON_ORIGIN })).status).toBe(200);
     expect((await call("/api/tasks/9999", { method: "PATCH", cookie, headers: JSON_ORIGIN, body: "{}" })).status).toBe(404);
 
@@ -1162,15 +1166,15 @@ test("노트: 블록 저장, 날짜 있는 체크박스는 할 일이 되어 오
     const taskId = today.today[0]!.id;
 
     // Checking it off on the today screen checks the box in the note; the kind set on the task stays.
-    await req(`/api/tasks/${taskId}`, "PATCH", { done: true, kind: "과제", title: "레포트 완성" });
+    await req(`/api/tasks/${taskId}`, "PATCH", { done: true, kind: "과제", title: "레포트 완성", priority: 2 });
     let n = (await (await req(`/api/notes/${note.id}`, "GET")).json()) as { blocks: Record<string, unknown>[] };
     expect(n.blocks[1]).toMatchObject({ id: "b", checked: true, text: "레포트 완성\n3쪽 이상", date: "2026-11-19", time: "18:00" });
     expect(db.getTask(taskId)).toMatchObject({ done: 1, done_at: "2026-11-19", kind: "과제" });
 
-    // Saving the note again keeps the same task (same id, done date, kind).
+    // Saving the note again keeps the same task (same id, done date, kind, priority).
     n.blocks[1]!.text = "레포트 완성본\n3쪽 이상";
     await save(n.blocks);
-    expect(db.getTask(taskId)).toMatchObject({ title: "레포트 완성본", done: 1, done_at: "2026-11-19", kind: "과제" });
+    expect(db.getTask(taskId)).toMatchObject({ title: "레포트 완성본", done: 1, done_at: "2026-11-19", kind: "과제", priority: 2 });
 
     // Taking the date off in the task dialog leaves a plain checkbox and removes the task.
     const dated = db.listTasks({}).find((t) => t.title === "전시 보기")!;
@@ -1650,7 +1654,7 @@ test("공부 날짜가 꼭 있어야 하던 DB를 열면 공부는 그대로, �
     `);
     raw.close();
     let db = openDb(path);
-    db.insertTask({ kind: "공부", category: "오늘 할 일", title: "2장, 3장 공부", course: "구조역학", due_date: "2026-11-23", due_time: null, note: "" });
+    db.insertTask({ kind: "공부", category: "오늘 할 일", priority: 0, title: "2장, 3장 공부", course: "구조역학", due_date: "2026-11-23", due_time: null, note: "" });
     db.raw.query("UPDATE tasks SET study_id = 1").run();
     db.raw.close();
     db = openDb(path); // opening again leaves it as it is
@@ -1678,7 +1682,7 @@ test("없앤 기능이 남긴 것(시험 공부 계획 칸, 구글로 보내기 
       INSERT INTO settings (key, value) VALUES ('gcal_push_error', ''), ('study_range', '{"from":"2026-11-23","to":"2026-12-17"}'), ('backup_last', '2026-11-25');
     `);
     const exam = db.insertExam({ title: "중간고사", course: "토질역학", date: "2026-11-30", time: null, place: "", scope: "", note: "", color: "" });
-    const task = db.insertTask({ kind: "공부", category: "", title: "1장 복습", course: "토질역학", due_date: "2026-11-20", due_time: null, note: "" });
+    const task = db.insertTask({ kind: "공부", category: "", priority: 0, title: "1장 복습", course: "토질역학", due_date: "2026-11-20", due_time: null, note: "" });
     db.raw.query("UPDATE tasks SET exam_id = ? WHERE id = ?").run(exam.id, task.id);
     db.raw.close();
 
@@ -1695,6 +1699,21 @@ test("없앤 기능이 남긴 것(시험 공부 계획 칸, 구글로 보내기 
     db.raw.close();
     db = openDb(path); // opening again leaves it as it is
     expect(db.getTask(task.id)).not.toBeNull();
+    db.raw.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("우선순위 칸이 없던 DB: 열면 칸이 생기고 있던 할 일은 우선순위 없음", () => {
+  const dir = mkdtempSync(join(tmpdir(), "folio-test-"));
+  try {
+    const path = join(dir, "old.db");
+    let db = openDb(path);
+    db.raw.exec("ALTER TABLE tasks DROP COLUMN priority; INSERT INTO tasks (title) VALUES ('예전 할 일');");
+    db.raw.close();
+    db = openDb(path);
+    expect(db.listTasks({}).map((t) => [t.title, t.priority])).toEqual([["예전 할 일", 0]]);
     db.raw.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
