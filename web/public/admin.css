@@ -144,7 +144,7 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .pill.gray { color: var(--muted); }
 .pill.white { color: #fff; }
 /* 우선으로 표시한 할 일: 행을 강조하고, 별 버튼은 손을 대지 않아도 보인다. */
-.table tr.pinned td { background: var(--amber-bg); }
+.table tr.pinned td { background: var(--amber-bg); border-bottom-color: rgba(232,180,90,.28); } /* 기본 구분선(--line)은 노란 배경과 밝기가 비슷해 안 보이므로 노란 톤 선으로 */
 .table tr.pinned td:first-child { box-shadow: inset 3px 0 0 var(--amber); }
 .table tr.pinned .title { color: var(--amber); font-weight: 600; }
 .table .actions .btn.pin.on { color: var(--amber); }
