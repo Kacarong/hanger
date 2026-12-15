@@ -643,18 +643,18 @@ test("할 일·과제: 추가 → 오늘 화면 분류 → 완료 → 수정·�
     };
     const late = (await add({ title: "지난 할 일", due_date: "2026-11-17" })).task;
     const todayTodo = (await add({ title: "장보기", due_date: "2026-11-19", due_time: "18:00" })).task;
-    const soon = (await add({ kind: "과제", title: "레포트", course: "디자인사", due_date: "2026-11-22", due_time: "23:59", priority: 3 })).task;
+    const soon = (await add({ kind: "과제", title: "레포트", course: "디자인사", due_date: "2026-11-22", due_time: "23:59", priority: 1 })).task;
     await add({ kind: "과제", title: "먼 과제", due_date: "2026-11-30" });
     await add({ title: "먼 할 일", due_date: "2026-11-21" }); // 할 일 only shows on its own day
     await add({ title: "날짜 없는 할 일" });
     expect(todayTodo).toMatchObject({ kind: "할 일", due_time: "18:00", done: 0 });
-    expect(soon).toMatchObject({ kind: "과제", course: "디자인사", priority: 3 });
+    expect(soon).toMatchObject({ kind: "과제", course: "디자인사", priority: 1 });
     expect(todayTodo.category).toBe(""); // no category unless one is picked
     const daily = (await add({ title: "운동", category: "꾸준히 할 일" })).task;
     expect(daily.category).toBe("꾸준히 할 일");
     expect((await add({ title: "x", category: "언젠가" })).status).toBe(400);
-    expect(todayTodo.priority).toBe(0); // no priority unless one is picked
-    for (const priority of [4, -1, "높음", 1.5]) expect((await add({ title: "x", priority })).status).toBe(400);
+    expect(todayTodo.priority).toBe(0); // not 우선 unless marked
+    for (const priority of [2, 3, -1, "우선", 1.5, true]) expect((await add({ title: "x", priority })).status).toBe(400);
 
     expect((await add({ title: "" })).status).toBe(400);
     expect((await add({ title: "x", kind: "숙제" })).status).toBe(400);
@@ -682,6 +682,7 @@ test("할 일·과제: 추가 → 오늘 화면 분류 → 완료 → 수정·�
     expect(await (await patch(daily.id, { category: "" })).json()).toMatchObject({ category: "" });
     expect((await patch(daily.id, { category: "오늘" })).status).toBe(400);
     expect(await (await patch(daily.id, { priority: 1 })).json()).toMatchObject({ priority: 1, category: "", title: "운동" });
+    expect(await (await patch(daily.id, { priority: 0 })).json()).toMatchObject({ priority: 0, title: "운동" }); // 우선 풀기
     expect((await patch(daily.id, { priority: "1" })).status).toBe(400);
     expect((await call(`/api/tasks/${daily.id}`, { method: "DELETE", cookie, headers: JSON_ORIGIN })).status).toBe(200);
     expect((await call("/api/tasks/9999", { method: "PATCH", cookie, headers: JSON_ORIGIN, body: "{}" })).status).toBe(404);
@@ -1166,7 +1167,7 @@ test("노트: 블록 저장, 날짜 있는 체크박스는 할 일이 되어 오
     const taskId = today.today[0]!.id;
 
     // Checking it off on the today screen checks the box in the note; the kind set on the task stays.
-    await req(`/api/tasks/${taskId}`, "PATCH", { done: true, kind: "과제", title: "레포트 완성", priority: 2 });
+    await req(`/api/tasks/${taskId}`, "PATCH", { done: true, kind: "과제", title: "레포트 완성", priority: 1 });
     let n = (await (await req(`/api/notes/${note.id}`, "GET")).json()) as { blocks: Record<string, unknown>[] };
     expect(n.blocks[1]).toMatchObject({ id: "b", checked: true, text: "레포트 완성\n3쪽 이상", date: "2026-11-19", time: "18:00" });
     expect(db.getTask(taskId)).toMatchObject({ done: 1, done_at: "2026-11-19", kind: "과제" });
@@ -1174,7 +1175,7 @@ test("노트: 블록 저장, 날짜 있는 체크박스는 할 일이 되어 오
     // Saving the note again keeps the same task (same id, done date, kind, priority).
     n.blocks[1]!.text = "레포트 완성본\n3쪽 이상";
     await save(n.blocks);
-    expect(db.getTask(taskId)).toMatchObject({ title: "레포트 완성본", done: 1, done_at: "2026-11-19", kind: "과제", priority: 2 });
+    expect(db.getTask(taskId)).toMatchObject({ title: "레포트 완성본", done: 1, done_at: "2026-11-19", kind: "과제", priority: 1 });
 
     // Taking the date off in the task dialog leaves a plain checkbox and removes the task.
     const dated = db.listTasks({}).find((t) => t.title === "전시 보기")!;

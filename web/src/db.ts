@@ -35,7 +35,7 @@ export type TaskRow = {
   id: number;
   kind: string; // TASK_KINDS
   category: string; // TASK_CATEGORIES, or "" for 분류 없음
-  priority: number; // 0 none, 1 낮음, 2 보통, 3 높음
+  priority: number; // 1 = 우선 (the 할 일·과제 tab highlights it and lists it first), 0 = not
   title: string;
   course: string; // 과목, mainly for 과제
   due_date: string | null; // YYYY-MM-DD in Asia/Seoul
@@ -54,7 +54,7 @@ export type TaskRow = {
 export const TASK_KINDS = ["할 일", "과제", "공부"];
 // The 할 일·과제 tab groups tasks by these; a task may have none ("").
 export const TASK_CATEGORIES = ["오늘 할 일", "꾸준히 할 일", "나중에 할 일"];
-export const TASK_PRIORITIES = [0, 1, 2, 3];
+export const TASK_PRIORITIES = [0, 1];
 export type TaskFields = Pick<TaskRow, "kind" | "category" | "priority" | "title" | "course" | "due_date" | "due_time" | "note">;
 
 // An exam on the 시험 tab.

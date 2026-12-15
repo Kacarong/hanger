@@ -117,8 +117,9 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .table .title { font-weight: 500; color: var(--fg); }
 .table .title.done { color: var(--muted); text-decoration: line-through; }
 .table .sub { display: block; color: var(--muted); font-size: 12px; font-weight: 400; max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.table .actions { text-align: right; white-space: nowrap; opacity: .35; transition: opacity .15s; }
-.table tr:hover .actions { opacity: 1; }
+.table .actions { text-align: right; white-space: nowrap; }
+.table .actions > * { opacity: .35; transition: opacity .15s; }
+.table tr:hover .actions > *, .table .actions > .pin.on { opacity: 1; }
 .table .w1 { width: 1%; }
 .table img.thumb { width: 44px; height: 32px; object-fit: cover; border-radius: 4px; display: block; background: var(--panel-2); }
 .table .thumb-empty { width: 44px; height: 32px; border-radius: 4px; background: var(--panel-2); }
@@ -142,7 +143,12 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 .pill.amber { background: var(--amber-bg); color: var(--amber); }
 .pill.gray { color: var(--muted); }
 .pill.white { color: #fff; }
-.pill.prio { height: 18px; padding: 0 6px; margin-right: 6px; font-size: 11px; vertical-align: 1px; }
+/* 우선으로 표시한 할 일: 행을 강조하고, 별 버튼은 손을 대지 않아도 보인다. */
+.table tr.pinned td { background: var(--amber-bg); }
+.table tr.pinned td:first-child { box-shadow: inset 3px 0 0 var(--amber); }
+.table tr.pinned .title { color: var(--amber); font-weight: 600; }
+.table .actions .btn.pin.on { color: var(--amber); }
+.table .actions .btn.pin.on svg { fill: currentColor; }
 .tag { display: inline-block; margin: 0 4px 2px 0; padding: 1px 6px; border-radius: 4px; background: var(--gray-bg); color: var(--fg-2); font-size: 12px; }
 
 .backup-list { max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
@@ -408,7 +414,7 @@ span.note-fold { cursor: default; }
   .expense-table .when-sub, .class-table .when-sub { display: block; }
   .class-table .sub { white-space: normal; }
   .class-table .date-note { display: block; margin-left: 0; }
-  .table .actions { opacity: 1; }
+  .table .actions > * { opacity: 1; }
   .bar kbd { display: none; }
   .cal-day { min-height: 72px; padding: 2px; }
   .cal-item { padding: 1px 2px; font-size: 11px; }
