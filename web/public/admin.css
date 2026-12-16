@@ -610,7 +610,7 @@ dialog .tt-time .input { height: 38px; padding: 0 8px; font-size: 14px; }
 .cr-table td:nth-child(5) { width: 32%; }
 .cr-need .input.credits, .cr-table .input.credits { text-align: right; -moz-appearance: textfield; }
 .cr-need .input.credits::-webkit-inner-spin-button, .cr-table .input.credits::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.cr-table select.input { color-scheme: dark; font-weight: 500; }
+.cr-table select.input { width: auto; color-scheme: dark; font-weight: 500; } /* 글꼴·글자 크기에 맞춰 늘어나 구분 글자가 잘리지 않게 */
 .cr-kind.k-전공 { color: var(--amber); }
 .cr-kind.k-교양 { color: var(--blue); }
 .cr-kind.k-자선 { color: var(--green); }
