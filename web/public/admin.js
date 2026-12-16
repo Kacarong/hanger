@@ -2026,7 +2026,7 @@ const tabs = {
   notes: { title: "노트", load: () => loadNotes(), actions: () => noteActions(true) },
   vacation: { title: "방학", load: () => loadNotes(), actions: () => noteActions(false) },
   career: { title: "취업", load: () => loadNotes(), actions: () => noteActions(false) },
-  credits: { title: "학점", load: () => creditsView().then((m) => m.load()), actions: () => [el("button", { className: "btn primary", type: "button", onclick: () => creditsView().then((m) => m.addSemester(), showError) }, icon("plus"), "학기 추가")] },
+  credits: { title: "학점", load: () => creditsView().then((m) => m.load()), actions: () => [el("button", { className: "btn primary", type: "button", onclick: () => creditsView().then((m) => m.addSemester()).catch(showError) }, icon("plus"), "학기 추가")] },
   pdf: { title: "파일 편집기", load: () => loadPdfTools(), actions: () => [] },
   scholarship: {
     title: "장학금",

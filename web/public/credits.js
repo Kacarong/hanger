@@ -37,6 +37,8 @@ export function mount(root, { icon, call, el, showError }) {
   let plan = null;
   let timer = null;
   let saving = Promise.resolve();
+  let edits = 0; // 고친 횟수: 읽는 동안 고쳤으면 늦게 온 계획으로 덮지 않는다
+  let sending = 0; // 서버로 가는 중인 저장 수
   let refresh = []; // 숫자만 다시 쓰는 함수들(입력 중인 칸은 그대로 둔다)
 
   const state = el("span", { className: "muted cr-state" });
@@ -45,8 +47,9 @@ export function mount(root, { icon, call, el, showError }) {
   const list = el("div", { className: "cr-list" });
   root.replaceChildren(needBox, stats, list);
 
-  const put = () => call("/api/credit-plan", { method: "PUT", body: plan });
+  const put = () => (sending++, call("/api/credit-plan", { method: "PUT", body: plan }).finally(() => sending--));
   function save() {
+    edits++;
     clearTimeout(timer);
     state.textContent = "저장 중…";
     timer = setTimeout(() => {
@@ -68,9 +71,13 @@ export function mount(root, { icon, call, el, showError }) {
   const edited = () => (recalc(), save());
   const changed = () => (render(), save());
 
+  // 아직 서버에 안 간 고침이 있거나 읽는 동안 고쳤으면, 화면의 계획이 더 새것이라 그대로 둔다.
   async function load() {
-    if (timer) return; // 아직 저장 안 된 고침이 있으면 그대로 둔다
-    plan = await call("/api/credit-plan");
+    if (timer || sending) return;
+    const seen = edits;
+    const got = await call("/api/credit-plan");
+    if (seen !== edits || timer || sending) return;
+    plan = got;
     render();
   }
 
@@ -172,7 +179,8 @@ export function mount(root, { icon, call, el, showError }) {
     );
   }
 
-  function addSemester() {
+  async function addSemester() {
+    if (!plan) await load(); // 처음 읽기 전에 누른 경우
     if (plan.semesters.length >= 20) return showError(new Error("학기는 20개까지 적을 수 있습니다"));
     plan.semesters.push({ name: nextName(plan.semesters.at(-1)?.name), courses: [] });
     changed();
