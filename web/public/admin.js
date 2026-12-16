@@ -787,8 +787,8 @@ function openTaskDialog(t = null) {
   editingTask = t;
   $("task-dialog-title").textContent = t ? "할 일 수정" : "새 할 일";
   $("task-kind").value = t?.kind ?? taskKinds[0];
-  // A new task from the 할 일·과제 tab starts in the category shown there.
-  $("task-category").value = t ? t.category : currentTab() === "tasks" && taskCategory() !== "*" ? taskCategory() : "";
+  // A new task from the 할 일·과제·방학 tab starts in the category shown there.
+  $("task-category").value = t ? t.category : currentTab() in TASK_TABS && taskCategory() !== "*" ? taskCategory() : "";
   $("task-title").value = t?.title ?? "";
   $("task-date").value = t?.due_date ?? ($("task-category").value === TODAY_CATEGORY ? seoulToday() : "");
   $("task-time").value = t?.due_time ?? "";
@@ -839,23 +839,28 @@ async function loadToday() {
   );
 }
 
+// 할 일·과제 화면을 함께 쓰는 탭들과 각 탭의 할 일 묶음(tasks.space). 오늘·캘린더·알림에는 둘 다 나온다.
+const TASK_TABS = { tasks: "", vacation: "vacation" };
 let taskDone = () => "0";
 let taskKind = () => "";
 let taskCategory = () => "*";
 async function loadTasks() {
-  const params = new URLSearchParams();
+  const space = TASK_TABS[currentTab()] ?? "";
+  const params = new URLSearchParams({ space });
   if (taskDone()) params.set("done", taskDone());
   if (taskKind()) params.set("kind", taskKind());
-  const [tasks, all, today] = await Promise.all([call("/api/tasks?" + params), call("/api/tasks?done=0"), call("/api/today")]);
+  const [tasks, all, today] = await Promise.all([call("/api/tasks?" + params), call("/api/tasks?" + new URLSearchParams({ done: "0", space })), call("/api/today")]);
   updateOverdueBadge(today.overdue.length);
   const reload = () => loadTasks().catch(showError);
   const left = (k) => all.filter((x) => x.kind === k).length;
+  const overdue = today.overdue.filter((x) => x.space === space);
+  const upcoming = today.upcoming.filter((x) => x.space === space);
   $("task-stats").replaceChildren(
     stat("남은 할 일", String(left("할 일")), ""),
-    stat("남은 과제", String(left("과제")), `3일 안 마감 ${today.upcoming.length}개`),
-    stat("지난 일", String(today.overdue.length), "", today.overdue.length > 0),
+    stat("남은 과제", String(left("과제")), `3일 안 마감 ${upcoming.length}개`),
+    stat("지난 일", String(overdue.length), "", overdue.length > 0),
   );
-  $("task-overdue").replaceChildren(...(today.overdue.length ? [overdueBtn(today.overdue, today.date, reload)] : []));
+  $("task-overdue").replaceChildren(...(overdue.length ? [overdueBtn(overdue, today.date, reload)] : []));
   const q = searchText();
   const shown = tasks.filter((x) => matches(x, q) && (taskCategory() === "*" || x.category === taskCategory()));
   // One group per category, in the fixed order, 분류 없음 last. In a group, 우선 tasks first (then by due date, as the server sorts).
@@ -1751,8 +1756,8 @@ function showNoteNotion(n) {
 
 // 노트 목록은 노션처럼 상위 노트 밑에 하위 노트를 접어 둔 트리다(검색할 때는 맞는 노트만 평평하게).
 // 펼친 노트는 기억하고, 연 노트의 상위 노트는 늘 펼친다.
-// 노트 화면을 함께 쓰는 탭들과 각 탭의 노트 묶음(notes.space). 방학·취업 노트는 노션으로 보내지 않는다.
-const NOTE_TABS = { notes: "", vacation: "vacation", career: "career" };
+// 노트 화면을 함께 쓰는 탭들과 각 탭의 노트 묶음(notes.space). 취업 노트는 노션으로 보내지 않는다.
+const NOTE_TABS = { notes: "", career: "career" };
 const noteTab = () => (currentTab() in NOTE_TABS ? currentTab() : "notes");
 const tabOfSpace = (space) => Object.keys(NOTE_TABS).find((k) => NOTE_TABS[k] === space) ?? "notes";
 const lastNoteKey = () => (NOTE_TABS[noteTab()] ? `note:${NOTE_TABS[noteTab()]}` : "note");
@@ -1942,7 +1947,7 @@ const matches = (t, q) => !q || [t.title, t.course, t.note].some((v) => (v ?? ""
 const when = (date, time) => (date ? md(date) + (time ? ` ${time}` : "") : "");
 const SEARCH_GROUPS = [
   ["notes", "노트", "note", (n) => [n.title || "제목 없음", n.snippet], (n) => `#${tabOfSpace(n.space)}/${n.id}`, null],
-  ["tasks", "할 일·과제", "check", (t) => [t.title, [t.kind, t.course, when(t.due_date, t.due_time), t.done && "끝냄"]], () => "#tasks", openTaskDialog],
+  ["tasks", "할 일·과제", "check", (t) => [t.title, [t.kind, t.course, when(t.due_date, t.due_time), t.done && "끝냄"]], (t) => (t.space === "vacation" ? "#vacation" : "#tasks"), openTaskDialog],
   ["exams", "시험", "exam", (e) => [examName(e), [e.course && e.title, when(e.date, e.time), e.place]], () => "#exams", openExamDialog],
   ["studies", "공부", "book", (s) => [s.title, [s.course, s.date && md(s.date), s.done && "끝냄"]], () => "#studies", openStudyDialog],
   ["expenses", "지출", "wallet", (x) => [x.title, [won(x.amount), x.kind === "정기" ? (x.day ? `매달 ${x.day}일` : "매달") : x.date && md(x.date)]], () => "#expenses", (x) => openExpenseDialog(x)],
@@ -2024,7 +2029,7 @@ const tabs = {
   classes: { title: "수업일정", load: () => loadClasses(), actions: () => [el("button", { className: "btn primary", type: "button", onclick: () => openClassDialog() }, icon("plus"), "바뀐 수업 기록", el("kbd", { textContent: "N" }))] },
   expenses: { title: "지출", load: () => loadExpenses(), actions: () => [el("button", { className: "btn primary", type: "button", onclick: () => openExpenseDialog() }, icon("plus"), "새 지출", el("kbd", { textContent: "N" }))] },
   notes: { title: "노트", load: () => loadNotes(), actions: () => noteActions(true) },
-  vacation: { title: "방학", load: () => loadNotes(), actions: () => noteActions(false) },
+  vacation: { title: "방학", load: () => loadTasks(), actions: () => [newTaskBtn()] },
   career: { title: "취업", load: () => loadNotes(), actions: () => noteActions(false) },
   credits: { title: "학점", load: () => creditsView().then((m) => m.load()), actions: () => [el("button", { className: "btn primary", type: "button", onclick: () => creditsView().then((m) => m.addSemester()).catch(showError) }, icon("plus"), "학기 추가")] },
   pdf: { title: "파일 편집기", load: () => loadPdfTools(), actions: () => [] },
@@ -2169,7 +2174,7 @@ const currentTab = () => {
 };
 function showTab() {
   const name = currentTab();
-  const pane = (key) => $(`tab-${key in NOTE_TABS ? "notes" : key}`); // 방학·취업은 노트 화면을 함께 쓴다
+  const pane = (key) => $(`tab-${key in NOTE_TABS ? "notes" : key in TASK_TABS ? "tasks" : key}`); // 취업은 노트 화면을, 방학은 할 일·과제 화면을 함께 쓴다
   for (const key of Object.keys(tabs)) pane(key).hidden = pane(key) !== pane(name);
   document.querySelectorAll(".nav-item[data-tab]").forEach((a) => a.classList.toggle("active", a.dataset.tab === name));
   $("main").classList.remove("nav-open");
@@ -2278,7 +2283,7 @@ async function init() {
     else if (!editingTask?.note_id) Object.assign(body, { due_date: "", due_time: "" });
     try {
       if (editingTask) await call(`/api/tasks/${editingTask.id}`, { method: "PATCH", body });
-      else editingTask = await call("/api/tasks", { method: "POST", body }); // a retry after a failed attach must not add it twice
+      else editingTask = await call("/api/tasks", { method: "POST", body: { ...body, space: TASK_TABS[currentTab()] ?? "" } }); // a retry after a failed attach must not add it twice
       await taskFiles.flush(editingTask.id);
       $("task-dialog").close();
       tabs[currentTab()].load().catch(showError);
@@ -2586,7 +2591,7 @@ async function init() {
   setInterval(async () => {
     const day = seoulToday();
     if (day === shownDay || dayLoading) return;
-    if (!["today", "tasks", "studies", "calendar"].includes(currentTab())) return void (shownDay = day); // 탭을 옮기면 showTab이 불러온다
+    if (!["today", "tasks", "vacation", "studies", "calendar"].includes(currentTab())) return void (shownDay = day); // 탭을 옮기면 showTab이 불러온다
     dayLoading = true;
     try {
       await tabs[currentTab()].load();

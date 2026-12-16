@@ -101,7 +101,7 @@ export function createNotifier(opts: { db: Db; subject: string; now: () => Date 
           when: new Date(at(t.due_date!, t.due_time!).getTime() - 3600_000),
           title: `과제 마감 1시간 전`,
           body: `${t.course ? `[${t.course}] ` : ""}${t.title} · ${t.due_time}까지`,
-          url: "/admin#tasks",
+          url: t.space === "vacation" ? "/admin#vacation" : "/admin#tasks",
         });
       }
     }
