@@ -896,6 +896,7 @@ test("알림: 기기 구독 → 아침 요약·과제 마감 전·시험 전날�
     await req("/api/tasks", "POST", { kind: "과제", course: "수리학", title: "레포트", due_date: "2026-11-23", due_time: "23:00" });
     await req("/api/tasks", "POST", { title: "지난 일", due_date: "2026-11-20" });
     await req("/api/exams", "POST", { title: "중간고사", course: "토질역학", date: "2026-11-23", time: "10:00", place: "301호" });
+    await req("/api/tasks", "POST", { kind: "과제", title: "여행 계획서", due_date: "2026-11-23", space: "vacation" });
 
     await notifier.tick();
     expect(pushes).toHaveLength(0); // 07:59: nothing yet
@@ -911,7 +912,7 @@ test("알림: 기기 구독 → 아침 요약·과제 마감 전·시험 전날�
     expect(morning).toMatchObject({ title: "오늘 할 일 1개 · 지난 일 1개", url: "/admin#today" });
     expect(morning.body).toContain("· 운동");
     expect(morning.body).toContain("시험 D-1 · 토질역학");
-    expect(morning.body).toContain("내일 마감 과제 1개");
+    expect(morning.body).toContain("내일 마감 과제 2개");
     // VAPID: a JWT for the push service's origin, signed with the key the browser subscribed with.
     const m = phone.headers.get("Authorization")!.match(/^vapid t=([^,]+), k=(.+)$/)!;
     expect(m[2]).toBe(info.publicKey);
@@ -930,8 +931,11 @@ test("알림: 기기 구독 → 아침 요약·과제 마감 전·시험 전날�
     pushes.length = 0;
     clock = new Date("2026-11-22T20:01:00+09:00");
     await notifier.tick();
-    const evening = pushes.map((p) => decryptPush(p.body, ua, auth) as { title: string; body: string });
-    expect(evening.map((n) => n.title).sort()).toEqual(["내일 마감 과제 1개", "내일 시험 · 토질역학"]);
+    const evening = pushes.map((p) => decryptPush(p.body, ua, auth) as { title: string; body: string; url: string });
+    expect(evening.map((n) => n.title).sort()).toEqual(["내일 마감 과제 1개", "내일 시험 · 토질역학", "방학 · 내일 마감 과제 1개"]);
+    // Each opens the tab that lists them.
+    expect(evening.find((n) => n.title === "내일 마감 과제 1개")).toMatchObject({ body: "· [수리학] 레포트 23:00", url: "/admin#tasks" });
+    expect(evening.find((n) => n.title.startsWith("방학"))).toMatchObject({ body: "· 여행 계획서", url: "/admin#vacation" });
     expect(evening.find((n) => n.title.startsWith("내일 시험"))!.body).toContain("토질역학 중간고사 · 10:00 · 301호");
     // An hour before a deadline with a time.
     pushes.length = 0;

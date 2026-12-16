@@ -85,14 +85,16 @@ export function createNotifier(opts: { db: Db; subject: string; now: () => Date 
     }
     if (s.homework) {
       const hw = db.listTasks({ done: false, from: d, to: addDays(d, 1), kind: "과제" });
-      const tomorrow = hw.filter((t) => t.due_date === addDays(d, 1));
-      if (tomorrow.length) {
+      // One per tab (할 일·과제, 방학), so tapping it opens the tab that lists them.
+      for (const [space, tab] of [["", "tasks"], ["vacation", "vacation"]]) {
+        const tomorrow = hw.filter((t) => t.due_date === addDays(d, 1) && t.space === space);
+        if (!tomorrow.length) continue;
         out.push({
-          key: `hw-eve:${d}`,
+          key: space ? `hw-eve:${space}:${d}` : `hw-eve:${d}`,
           when: at(d, EVENING),
-          title: `내일 마감 과제 ${tomorrow.length}개`,
+          title: `${space ? "방학 · " : ""}내일 마감 과제 ${tomorrow.length}개`,
           body: tomorrow.map((t) => `· ${t.course ? `[${t.course}] ` : ""}${t.title}${t.due_time ? ` ${t.due_time}` : ""}`).join("\n"),
-          url: "/admin#tasks",
+          url: `/admin#${tab}`,
         });
       }
       for (const t of hw.filter((t) => t.due_time)) {

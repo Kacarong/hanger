@@ -844,12 +844,16 @@ const TASK_TABS = { tasks: "", vacation: "vacation" };
 let taskDone = () => "0";
 let taskKind = () => "";
 let taskCategory = () => "*";
+let taskLoads = 0; // 할 일·과제와 방학이 같은 화면이라, 늦게 온 앞선 응답이 지금 탭을 덮지 않게 마지막 요청만 그린다
 async function loadTasks() {
-  const space = TASK_TABS[currentTab()] ?? "";
+  const tab = currentTab();
+  const seq = ++taskLoads;
+  const space = TASK_TABS[tab] ?? "";
   const params = new URLSearchParams({ space });
   if (taskDone()) params.set("done", taskDone());
   if (taskKind()) params.set("kind", taskKind());
   const [tasks, all, today] = await Promise.all([call("/api/tasks?" + params), call("/api/tasks?" + new URLSearchParams({ done: "0", space })), call("/api/today")]);
+  if (seq !== taskLoads || currentTab() !== tab) return;
   updateOverdueBadge(today.overdue.length);
   const reload = () => loadTasks().catch(showError);
   const left = (k) => all.filter((x) => x.kind === k).length;
