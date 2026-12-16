@@ -2778,3 +2778,41 @@ test("PC 프로그램 업데이트: DATA_DIR/desktop 의 latest.json(캐시 안 
     cleanup();
   }
 });
+
+test("학점 계획: 처음엔 빈 계획, 저장한 계획을 그대로 돌려주고, 모르는 칸은 버리며, 틀린 값은 400", async () => {
+  const { call, db, cleanup } = makeApp({ googleEnabled: false });
+  try {
+    const cookie = ownerSession(db);
+    expect((await call("/api/credit-plan")).status).toBe(401);
+    expect((await call("/api/credit-plan", { method: "PUT", headers: JSON_ORIGIN, body: "{}" })).status).toBe(401);
+    const send = async (method: string, b?: object) => {
+      const r = await call("/api/credit-plan", { method, cookie, headers: JSON_ORIGIN, body: b ? JSON.stringify(b) : undefined });
+      return { status: r.status, body: (await r.json()) as Record<string, any> };
+    };
+
+    expect((await send("GET")).body).toEqual({ need: { 교양: 0, 전공: 0, 자선: 0 }, semesters: [] });
+    const plan = {
+      need: { 교양: 5, 전공: 46, 자선: 8 },
+      semesters: [
+        { name: "3학년 1학기", courses: [{ name: "기초공학", credits: 3, kind: "전필", design: false, note: "" }] },
+        { name: "4학년 1학기", courses: [{ name: "건설공학설계입문", credits: 2, kind: "전필", design: true, note: "가능하면 3-2에" }, { name: "", credits: 1.5, kind: "균교", design: false, note: "" }] },
+      ],
+    };
+    expect(await send("PUT", { ...plan, extra: 1, semesters: plan.semesters.map((s) => ({ ...s, x: 1, courses: s.courses.map((c) => ({ ...c, y: 2 })) })) })).toEqual({ status: 200, body: plan });
+    expect((await send("GET")).body).toEqual(plan);
+
+    const course = plan.semesters[0].courses[0];
+    for (const bad of [
+      { ...plan, need: { 교양: 5, 전공: 46 } },
+      { ...plan, need: { 교양: -1, 전공: 46, 자선: 8 } },
+      { ...plan, semesters: "x" },
+      { ...plan, semesters: [{ name: "a" }] },
+      ...[1.3, -1, 31, "3"].map((credits) => ({ ...plan, semesters: [{ name: "a", courses: [{ ...course, credits }] }] })),
+      { ...plan, semesters: [{ name: "a", courses: [{ ...course, kind: "교양" }] }] },
+      { ...plan, semesters: Array.from({ length: 21 }, () => ({ name: "a", courses: [] })) },
+    ]) expect((await send("PUT", bad)).status).toBe(400);
+    expect((await send("GET")).body).toEqual(plan); // 틀린 저장은 아무것도 바꾸지 않는다
+  } finally {
+    cleanup();
+  }
+});

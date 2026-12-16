@@ -43,6 +43,7 @@ const ICONS = {
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   archive: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/>',
   wallet: '<path d="M4 7.5A1.5 1.5 0 0 1 5.5 6H19a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M4 7.5 15 4v2M15 13h3"/>',
+  sigma: '<path d="M18 5H6l6 7-6 7h12"/>',
   cap: '<path d="m2 9 10-5 10 5-10 5z"/><path d="M6 11v5c0 1.4 2.7 3 6 3s6-1.6 6-3v-5M22 9v6"/>',
 };
 const icon = (name) => {
@@ -2025,6 +2026,7 @@ const tabs = {
   notes: { title: "노트", load: () => loadNotes(), actions: () => noteActions(true) },
   vacation: { title: "방학", load: () => loadNotes(), actions: () => noteActions(false) },
   career: { title: "취업", load: () => loadNotes(), actions: () => noteActions(false) },
+  credits: { title: "학점", load: () => creditsView().then((m) => m.load()), actions: () => [el("button", { className: "btn primary", type: "button", onclick: () => creditsView().then((m) => m.addSemester(), showError) }, icon("plus"), "학기 추가")] },
   pdf: { title: "파일 편집기", load: () => loadPdfTools(), actions: () => [] },
   scholarship: {
     title: "장학금",
@@ -2071,6 +2073,16 @@ function loadPdfTools() {
   pdfTools ??= import("./pdftools.js" + new URL(import.meta.url).search).then((m) => m.mount($("tab-pdf"), { icon }));
   return pdfTools.catch((e) => {
     pdfTools = null; // 다음에 탭을 열 때 다시 시도
+    throw e;
+  });
+}
+
+// 학점 계획은 따로 둔 credits.js 가 그린다(이 탭을 처음 열 때 불러옴).
+let credits = null;
+function creditsView() {
+  credits ??= import("./credits.js" + new URL(import.meta.url).search).then((m) => m.mount($("tab-credits"), { icon, call, el, showError }));
+  return credits.catch((e) => {
+    credits = null; // 다음에 탭을 열 때 다시 시도
     throw e;
   });
 }

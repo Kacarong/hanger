@@ -587,6 +587,48 @@ dialog .tt-time .input { height: 38px; padding: 0 8px; font-size: 14px; }
   .tt-gpa .actions .btn { padding: 0 4px; }
 }
 
+/* 학점 계획 (credits.js) */
+.cr-need { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px 16px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--fg-2); }
+.cr-need strong { color: var(--fg); font-weight: 600; }
+.cr-need label { display: inline-flex; align-items: center; gap: 6px; }
+.cr-need .input { width: 64px; height: 30px; }
+.cr-need .grow, .cr-head .grow { flex: 1; }
+.cr-state { font-size: 12px; }
+.cr-total b, .cr-areas b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cr-list { display: grid; gap: 14px; padding: 16px 16px 40px; }
+.cr-sem { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); overflow: hidden; }
+.cr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 10px 8px 8px; border-bottom: 1px solid var(--line); }
+.cr-head .cr-name { width: 150px; height: 32px; font-size: 14.5px; font-weight: 600; background: transparent; border-color: transparent; }
+.cr-areas { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; color: var(--muted); }
+.cr-areas .cr-total { color: var(--fg-2); }
+.cr-table td { height: 40px; padding-top: 4px; padding-bottom: 4px; }
+.cr-table .input { width: 100%; min-width: 0; height: 30px; background: transparent; border-color: transparent; }
+.cr-table .input:hover, .cr-table .input:focus, .cr-head .cr-name:hover, .cr-head .cr-name:focus { border-color: var(--line-2); background: var(--panel); }
+.cr-table td:nth-child(2) { width: 70px; }
+.cr-table td:nth-child(3) { width: 84px; }
+.cr-table td:nth-child(4) { width: 64px; }
+.cr-table td:nth-child(5) { width: 32%; }
+.cr-need .input.credits, .cr-table .input.credits { text-align: right; -moz-appearance: textfield; }
+.cr-need .input.credits::-webkit-inner-spin-button, .cr-table .input.credits::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.cr-table select.input { color-scheme: dark; font-weight: 500; }
+.cr-kind.k-전공 { color: var(--amber); }
+.cr-kind.k-교양 { color: var(--blue); }
+.cr-kind.k-자선 { color: var(--green); }
+.cr-design { display: inline-flex; padding: 6px; cursor: pointer; }
+.cr-add { padding: 6px 8px; }
+.cr-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; padding: 10px 12px; border-top: 1px solid var(--line); background: var(--panel); font-size: 13px; color: var(--fg-2); }
+.cr-got b { color: var(--fg); }
+.cr-over { color: var(--orange); }
+.cr-add-sem { justify-self: start; }
+@media (max-width: 860px) {
+  .cr-list { padding: 12px 8px 32px; }
+  .cr-table th, .cr-table td { padding-left: 3px; padding-right: 3px; }
+  .cr-table td:nth-child(2) { width: 44px; }
+  .cr-table td:nth-child(3) { width: 66px; }
+  .cr-table td:nth-child(4) { width: 52px; }
+  .cr-table .input { padding: 0 4px; }
+}
+
 /* 장학금 (scholarship.js) */
 .sch-views { flex-wrap: wrap; }
 .sch-views .sch-count { margin-left: 5px; font-weight: 500; color: var(--dim); font-variant-numeric: tabular-nums; }

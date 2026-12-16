@@ -18,6 +18,7 @@ const UPCOMING_DAYS = 3; // 과제 due within this many days show up on the toda
 const EXAM_DAYS = 14; // exams within this many days show up on the today screen
 const SEARCH_LIMIT = 20; // results of each kind /api/search gives
 const NOTE_SPACES = ["", "vacation", "career"]; // note tabs: 노트, 방학, 취업 (notes.space)
+const CREDIT_KINDS = ["전필", "전선", "필교", "균교", "자선"]; // 학점 계획의 이수 구분
 const PUBLIC_DIR = join(import.meta.dir, "..", "public");
 
 export type AppConfig = {
@@ -342,6 +343,28 @@ export function createApp(cfg: AppConfig, db: Db, google: Google) {
   }
 
   // A course after applying the keys present in a request body to `base`.
+  // 학점 계획: need = credits still to fill per area; each planned course has a kind (전필·전선 → 전공, 필교·균교 → 교양,
+  // 자선) and 설계 (design credits).
+  function creditPlan(b: Record<string, unknown>) {
+    const credits = (n: unknown, max: number) => (typeof n === "number" && n >= 0 && n <= max && Number.isInteger(n * 2) ? n : null);
+    const need = (b.need ?? {}) as Record<string, unknown>;
+    const out = { need: { 교양: credits(need.교양, 300), 전공: credits(need.전공, 300), 자선: credits(need.자선, 300) }, semesters: [] as { name: string; courses: { name: string; credits: number; kind: string; design: boolean; note: string }[] }[] };
+    if (Object.values(out.need).includes(null)) return "채워야 하는 학점이 올바르지 않습니다";
+    if (!Array.isArray(b.semesters) || b.semesters.length > 20) return "학기가 올바르지 않습니다";
+    for (const s of b.semesters as Record<string, unknown>[]) {
+      if (!Array.isArray(s?.courses) || s.courses.length > 40) return "과목이 올바르지 않습니다";
+      const courses = [];
+      for (const c of s.courses as Record<string, unknown>[]) {
+        const n = credits(c?.credits, 30);
+        if (n === null) return "학점이 올바르지 않습니다";
+        if (!CREDIT_KINDS.includes(c.kind as string)) return "이수 구분이 올바르지 않습니다";
+        courses.push({ name: str(c.name, 100), credits: n, kind: c.kind as string, design: c.design === true, note: str(c.note, 200) });
+      }
+      out.semesters.push({ name: str(s.name, 40), courses });
+    }
+    return out;
+  }
+
   function courseFields(b: Record<string, unknown>, base: CourseFields): CourseFields | string {
     const c = { ...base };
     if ("semester_id" in b) {
@@ -874,6 +897,16 @@ ${body || `<section class="works"><p class="empty reveal">${mine ? "아직 포�
         db.deleteClassChange(cur.id);
         return json({ ok: true });
       }
+    }
+
+    // 학점 (계획): the credits still to fill and the courses planned for each coming semester, one JSON document
+    // (settings.credit_plan). The client does the math and saves the whole plan as it is edited.
+    if (path === "/api/credit-plan" && method === "GET") return json(JSON.parse(db.getSetting("credit_plan") ?? "null") ?? { need: { 교양: 0, 전공: 0, 자선: 0 }, semesters: [] });
+    if (path === "/api/credit-plan" && method === "PUT") {
+      const p = creditPlan(await body(req));
+      if (typeof p === "string") return json({ error: p }, 400);
+      db.setSetting("credit_plan", JSON.stringify(p));
+      return json(p);
     }
 
     // 공부: each course's list of what to study, each line with the day to do it (or none yet). Not tasks, so the
