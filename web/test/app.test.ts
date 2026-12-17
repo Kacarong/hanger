@@ -2848,3 +2848,37 @@ test("학점 계획: 처음엔 빈 계획, 저장한 계획을 그대로 돌려�
     cleanup();
   }
 });
+
+test("세차 표: 처음엔 빈 표(내부 4줄·외부 12줄·제품 8줄), 저장한 표를 그대로 돌려주고, 틀린 모양은 400", async () => {
+  const { call, db, cleanup } = makeApp({ googleEnabled: false });
+  try {
+    const cookie = ownerSession(db);
+    expect((await call("/api/carwash")).status).toBe(401);
+    expect((await call("/api/carwash", { method: "PUT", headers: JSON_ORIGIN, body: "{}" })).status).toBe(401);
+    const send = async (method: string, b?: object) => {
+      const r = await call("/api/carwash", { method, cookie, headers: JSON_ORIGIN, body: b ? JSON.stringify(b) : undefined });
+      return { status: r.status, body: (await r.json()) as Record<string, any> };
+    };
+
+    const blank = (await send("GET")).body;
+    expect(Object.keys(blank)).toEqual(["inside", "outside", "products"]);
+    expect([blank.inside.length, blank.outside.length, blank.products.length]).toEqual([4, 12, 8]);
+    expect(blank.inside.every((r: string[]) => r.length === 4 && r.every((c) => c === ""))).toBe(true);
+    expect(blank.products.every((r: string[]) => r.length === 5 && r.every((c) => c === ""))).toBe(true);
+
+    const filled = { inside: [["내부세차 1단계", "매트 빼서\n털기", "청소기", "코일 매트"]], outside: [], products: [["실내 세정제", "14,000", "", "", "o"], ["", "", "", "", ""]] };
+    expect(await send("PUT", { ...filled, extra: 1 })).toEqual({ status: 200, body: filled });
+    expect((await send("GET")).body).toEqual(filled);
+
+    for (const bad of [
+      { ...filled, outside: undefined },
+      { ...filled, inside: [["a", "b", "c"]] },
+      { ...filled, products: [["a", "b", "c", "d"]] },
+      { ...filled, inside: "x" },
+      { ...filled, outside: Array.from({ length: 101 }, () => ["", "", "", ""]) },
+    ]) expect((await send("PUT", bad)).status).toBe(400);
+    expect((await send("GET")).body).toEqual(filled);
+  } finally {
+    cleanup();
+  }
+});

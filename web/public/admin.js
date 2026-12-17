@@ -44,6 +44,7 @@ const ICONS = {
   archive: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/>',
   wallet: '<path d="M4 7.5A1.5 1.5 0 0 1 5.5 6H19a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M4 7.5 15 4v2M15 13h3"/>',
   sigma: '<path d="M18 5H6l6 7-6 7h12"/>',
+  car: '<path d="M5 16.5V12l2-5h10l2 5v4.5M3.5 12h17M5 16.5h14"/><circle cx="8" cy="16.5" r="1.8"/><circle cx="16" cy="16.5" r="1.8"/>',
   cap: '<path d="m2 9 10-5 10 5-10 5z"/><path d="M6 11v5c0 1.4 2.7 3 6 3s6-1.6 6-3v-5M22 9v6"/>',
 };
 const icon = (name) => {
@@ -2036,6 +2037,7 @@ const tabs = {
   vacation: { title: "방학", load: () => loadTasks(), actions: () => [newTaskBtn()] },
   career: { title: "취업", load: () => loadNotes(), actions: () => noteActions(false) },
   credits: { title: "학점", load: () => creditsView().then((m) => m.load()), actions: () => [el("button", { className: "btn primary", type: "button", onclick: () => creditsView().then((m) => m.addSemester()).catch(showError) }, icon("plus"), "학기 추가")] },
+  carwash: { title: "세차", load: () => carwashView().then((m) => m.load()), actions: () => [] },
   pdf: { title: "파일 편집기", load: () => loadPdfTools(), actions: () => [] },
   scholarship: {
     title: "장학금",
@@ -2092,6 +2094,16 @@ function creditsView() {
   credits ??= import("./credits.js" + new URL(import.meta.url).search).then((m) => m.mount($("tab-credits"), { icon, call, el, showError }));
   return credits.catch((e) => {
     credits = null; // 다음에 탭을 열 때 다시 시도
+    throw e;
+  });
+}
+
+// 세차 표는 따로 둔 carwash.js 가 그린다(이 탭을 처음 열 때 불러옴).
+let carwash = null;
+function carwashView() {
+  carwash ??= import("./carwash.js" + new URL(import.meta.url).search).then((m) => m.mount($("tab-carwash"), { icon, call, el, showError }));
+  return carwash.catch((e) => {
+    carwash = null; // 다음에 탭을 열 때 다시 시도
     throw e;
   });
 }

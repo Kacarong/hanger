@@ -19,6 +19,8 @@ const EXAM_DAYS = 14; // exams within this many days show up on the today screen
 const SEARCH_LIMIT = 20; // results of each kind /api/search gives
 const NOTE_SPACES = ["", "career"]; // note tabs: 노트, 취업 (notes.space). 방학 is a task tab (tasks.space).
 const CREDIT_KINDS = ["전필", "전선", "필교", "균교", "자선"]; // 학점 계획의 이수 구분
+// 세차 표: 표마다 칸 수와 처음 깔리는 빈 줄 수 (내부세차·외부세차 = 단계·작업·제품/도구·비고, 제품 = 종류·가격·제품명·비고·필수)
+const CARWASH_TABLES = { inside: { width: 4, rows: 4 }, outside: { width: 4, rows: 12 }, products: { width: 5, rows: 8 } };
 const PUBLIC_DIR = join(import.meta.dir, "..", "public");
 
 export type AppConfig = {
@@ -902,6 +904,24 @@ ${body || `<section class="works"><p class="empty reveal">${mine ? "아직 포�
         db.deleteClassChange(cur.id);
         return json({ ok: true });
       }
+    }
+
+    // 세차: three tables the user fills in (inside/outside steps, products), one JSON document (settings.carwash) of
+    // rows of cells. The client saves the whole thing as it is edited.
+    if (path === "/api/carwash" && method === "GET") {
+      const blank = Object.fromEntries(Object.entries(CARWASH_TABLES).map(([k, t]) => [k, Array.from({ length: t.rows }, () => Array(t.width).fill(""))]));
+      return json(JSON.parse(db.getSetting("carwash") ?? "null") ?? blank);
+    }
+    if (path === "/api/carwash" && method === "PUT") {
+      const b = await body(req);
+      const out: Record<string, string[][]> = {};
+      for (const [k, t] of Object.entries(CARWASH_TABLES)) {
+        const rows = b[k];
+        if (!Array.isArray(rows) || rows.length > 100 || !rows.every((r) => Array.isArray(r) && r.length === t.width)) return json({ error: "세차 표가 올바르지 않습니다" }, 400);
+        out[k] = rows.map((r: unknown[]) => r.map((c) => str(c, 500)));
+      }
+      db.setSetting("carwash", JSON.stringify(out));
+      return json(out);
     }
 
     // 학점 (계획): the credits still to fill and the courses planned for each coming semester, one JSON document
