@@ -81,7 +81,7 @@ export function mount(root, { icon, call, el, showError }) {
       el(
         "tr",
         {},
-        ...r.map((v, j) => el("td", {}, el("textarea", { className: "cw-cell", rows: 1, value: v, maxLength: 500, ariaLabel: head[j], oninput() { r[j] = this.value; fit(this); save(); } }))),
+        ...r.map((v, j) => el("td", {}, el("textarea", { className: "cw-cell", rows: 1, spellcheck: false, value: v, maxLength: 500, ariaLabel: head[j], oninput() { r[j] = this.value; fit(this); save(); } }))),
         el("td", { className: "cw-del" }, el("button", { className: "btn ghost sm danger", type: "button", title: "줄 삭제", ariaLabel: "줄 삭제", onclick: () => removeRow(rows, r) }, icon("trash"))),
       );
     tbody.append(...rows.map(row));
