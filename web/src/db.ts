@@ -54,7 +54,7 @@ export type TaskRow = {
 
 export const TASK_KINDS = ["할 일", "과제", "공부"];
 // The 할 일·과제 tab groups tasks by these; a task may have none ("").
-export const TASK_CATEGORIES = ["오늘 할 일", "꾸준히 할 일", "나중에 할 일"];
+export const TASK_CATEGORIES = ["오늘 할 일", "나중에 할 일", "꾸준히 할 일"];
 export const TASK_PRIORITIES = [0, 1];
 export const TASK_SPACES = ["", "vacation"];
 export type TaskFields = Pick<TaskRow, "kind" | "category" | "priority" | "title" | "course" | "due_date" | "due_time" | "note" | "space">;

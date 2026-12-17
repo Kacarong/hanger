@@ -2265,7 +2265,7 @@ async function init() {
   $("task-filter-kind").append(...taskKinds.map((k) => el("button", { type: "button", textContent: k })));
   $("task-filter-kind").querySelectorAll("button").forEach((b, i) => i && (b.dataset.v = taskKinds[i - 1]));
   for (const c of [...taskCategories, ""]) {
-    const b = el("button", { type: "button", textContent: c.replace(/ 할 일$/, "") || "분류 없음", title: c || "분류 없음" }); // 오늘 · 꾸준히 · 나중에
+    const b = el("button", { type: "button", textContent: c.replace(/ 할 일$/, "") || "분류 없음", title: c || "분류 없음" }); // 오늘 · 나중에 · 꾸준히
     b.dataset.v = c;
     $("task-filter-category").append(b);
   }
