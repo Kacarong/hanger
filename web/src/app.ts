@@ -204,8 +204,9 @@ export function createApp(cfg: AppConfig, db: Db, google: Google) {
   const backup = createBackup({ db, google, enabled: cfg.googleEnabled, origin, now });
   const scholarship = createScholarship({ db, dataDir: cfg.dataDir, now, deliver: notifier.deliver });
 
-  // 세차 표를 마지막으로 저장한 화면(client)과 그 화면의 저장 번호(seq): 같은 화면의 더 오래된 저장이 늦게 와도 덮지 않는다.
-  let carwashLast = { client: "", seq: 0 };
+  // 세차 표를 저장한 화면(client)마다 받은 가장 큰 저장 번호(seq), 최근 50개 화면만: 같은 화면의 더 오래된 저장이
+  // 늦게 와도(그 사이 다른 화면이 저장했어도) 덮지 않는다.
+  const carwashSeq = new Map<string, number>();
 
   async function body(req: Request): Promise<Record<string, unknown>> {
     try {
@@ -925,8 +926,13 @@ ${body || `<section class="works"><p class="empty reveal">${mine ? "아직 포�
       }
       const client = str(b.client, 100);
       const seq = typeof b.seq === "number" ? b.seq : 0;
-      if (client && client === carwashLast.client && seq < carwashLast.seq) return json(JSON.parse(db.getSetting("carwash")!)); // 늦게 온 옛 저장
-      carwashLast = { client, seq };
+      if (client) {
+        const last = carwashSeq.get(client);
+        if (last !== undefined && seq <= last) return json(JSON.parse(db.getSetting("carwash")!)); // 늦게 온 옛 저장
+        carwashSeq.delete(client); // 다시 넣어 가장 최근 화면으로
+        carwashSeq.set(client, seq);
+        if (carwashSeq.size > 50) carwashSeq.delete(carwashSeq.keys().next().value!);
+      }
       db.setSetting("carwash", JSON.stringify(out));
       return json(out);
     }

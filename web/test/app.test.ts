@@ -2876,6 +2876,10 @@ test("세차 표: 처음엔 빈 표(내부 4줄·외부 12줄·제품 8줄), 저
     expect((await send("PUT", { ...filled, client: "a", seq: 4 })).body).toEqual(newer);
     expect((await send("GET")).body).toEqual(newer);
     expect((await send("PUT", { ...filled, client: "b", seq: 1 })).body).toEqual(filled);
+    // 다른 화면(b)이 그 사이 저장했어도, a 의 옛 저장(seq 4 < 5)은 여전히 버린다.
+    expect((await send("PUT", { ...newer, client: "a", seq: 4 })).body).toEqual(filled);
+    expect((await send("GET")).body).toEqual(filled);
+    expect((await send("PUT", { ...newer, client: "a", seq: 6 })).body).toEqual(newer); // a 의 새 저장은 받는다
 
     for (const bad of [
       { ...filled, outside: undefined },
@@ -2884,7 +2888,7 @@ test("세차 표: 처음엔 빈 표(내부 4줄·외부 12줄·제품 8줄), 저
       { ...filled, inside: "x" },
       { ...filled, outside: Array.from({ length: 101 }, () => ["", "", "", ""]) },
     ]) expect((await send("PUT", bad)).status).toBe(400);
-    expect((await send("GET")).body).toEqual(filled);
+    expect((await send("GET")).body).toEqual(newer); // 틀린 저장은 아무것도 바꾸지 않는다
   } finally {
     cleanup();
   }
