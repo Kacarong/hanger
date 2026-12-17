@@ -204,6 +204,9 @@ export function createApp(cfg: AppConfig, db: Db, google: Google) {
   const backup = createBackup({ db, google, enabled: cfg.googleEnabled, origin, now });
   const scholarship = createScholarship({ db, dataDir: cfg.dataDir, now, deliver: notifier.deliver });
 
+  // 세차 표를 마지막으로 저장한 화면(client)과 그 화면의 저장 번호(seq): 같은 화면의 더 오래된 저장이 늦게 와도 덮지 않는다.
+  let carwashLast = { client: "", seq: 0 };
+
   async function body(req: Request): Promise<Record<string, unknown>> {
     try {
       return (await req.json()) as Record<string, unknown>;
@@ -920,6 +923,10 @@ ${body || `<section class="works"><p class="empty reveal">${mine ? "아직 포�
         if (!Array.isArray(rows) || rows.length > 100 || !rows.every((r) => Array.isArray(r) && r.length === t.width)) return json({ error: "세차 표가 올바르지 않습니다" }, 400);
         out[k] = rows.map((r: unknown[]) => r.map((c) => str(c, 500)));
       }
+      const client = str(b.client, 100);
+      const seq = typeof b.seq === "number" ? b.seq : 0;
+      if (client && client === carwashLast.client && seq < carwashLast.seq) return json(JSON.parse(db.getSetting("carwash")!)); // 늦게 온 옛 저장
+      carwashLast = { client, seq };
       db.setSetting("carwash", JSON.stringify(out));
       return json(out);
     }

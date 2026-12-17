@@ -2870,6 +2870,13 @@ test("세차 표: 처음엔 빈 표(내부 4줄·외부 12줄·제품 8줄), 저
     expect(await send("PUT", { ...filled, extra: 1 })).toEqual({ status: 200, body: filled });
     expect((await send("GET")).body).toEqual(filled);
 
+    // 같은 화면(client)의 더 오래된 저장(seq)이 늦게 오면 버리고, 다른 화면의 저장은 받는다.
+    const newer = { ...filled, outside: [["외부세차 1단계", "", "", ""]] };
+    expect((await send("PUT", { ...newer, client: "a", seq: 5 })).body).toEqual(newer);
+    expect((await send("PUT", { ...filled, client: "a", seq: 4 })).body).toEqual(newer);
+    expect((await send("GET")).body).toEqual(newer);
+    expect((await send("PUT", { ...filled, client: "b", seq: 1 })).body).toEqual(filled);
+
     for (const bad of [
       { ...filled, outside: undefined },
       { ...filled, inside: [["a", "b", "c"]] },

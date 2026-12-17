@@ -10,36 +10,50 @@ export function mount(root, { icon, call, el, showError }) {
   let data = null;
   let timer = null;
   let saving = Promise.resolve();
-  let edits = 0; // 고친 횟수: 읽는 동안 고쳤으면 늦게 온 표로 덮지 않는다
+  let edits = 0; // 고친 횟수
+  let saved = 0; // 서버가 받았다고 답한 고친 횟수. edits 와 다르면 아직 저장 안 된 고침이 있다(실패한 것도)
   let sending = 0;
+  const client = Math.random().toString(36).slice(2); // 이 화면: 서버는 같은 화면의 더 오래된 저장(seq)이 늦게 와도 버린다
+  let seq = 0;
 
   const state = el("span", { className: "muted cw-state" });
   const list = el("div", { className: "cw-list" });
   root.replaceChildren(el("div", { className: "cw-head" }, el("strong", { textContent: "세차 순서" }), el("span", { className: "grow" }), state), list);
 
-  const put = () => (sending++, call("/api/carwash", { method: "PUT", body: data }).finally(() => sending--));
+  const payload = () => ({ ...data, client, seq: ++seq });
+  function put() {
+    const upto = edits;
+    sending++;
+    return call("/api/carwash", { method: "PUT", body: payload() })
+      .then(() => (saved = Math.max(saved, upto)))
+      .finally(() => sending--);
+  }
+  // 지금 표를 저장한다. 실패해도 고친 내용은 화면에 그대로 두고, 다음에 고치거나 탭을 다시 열 때 또 보낸다.
+  function flush() {
+    timer = null;
+    saving = saving.then(put).then(
+      () => (state.textContent = timer ? "저장 중…" : edits === saved ? "저장됨" : "저장 중…"),
+      (e) => ((state.textContent = "저장 못 함"), showError(e)),
+    );
+  }
   function save() {
     edits++;
     clearTimeout(timer);
     state.textContent = "저장 중…";
-    timer = setTimeout(() => {
-      timer = null;
-      saving = saving.then(put).then(
-        () => (state.textContent = timer ? "저장 중…" : "저장됨"),
-        (e) => ((state.textContent = "저장 못 함"), showError(e)),
-      );
-    }, SAVE_DELAY);
+    timer = setTimeout(flush, SAVE_DELAY);
   }
-  // 저장 전에 페이지를 닫으면 바로 보낸다.
+  // 저장 안 된 고침이 있는 채로 페이지를 닫으면(보내는 중이던 저장이 끊길 수도 있으니 그때도) 바로 보낸다.
   addEventListener("pagehide", () => {
-    if (!timer) return;
+    if (!data || edits === saved) return;
     clearTimeout(timer);
     timer = null;
-    fetch("/api/carwash", { method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+    fetch("/api/carwash", { method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload()) });
   });
 
+  // 저장 안 된 고침이 있으면 서버의 표로 덮지 않고 다시 보낸다.
   async function load() {
     if (timer || sending) return;
+    if (data && edits !== saved) return flush();
     const seen = edits;
     const got = await call("/api/carwash");
     if (seen !== edits || timer || sending) return;
