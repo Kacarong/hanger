@@ -603,18 +603,19 @@ dialog .tt-time .input { height: 38px; padding: 0 8px; font-size: 14px; }
 .cw-box { display: grid; justify-items: start; gap: 6px; min-width: 0; }
 .cw-scroll { max-width: 100%; overflow-x: auto; }
 .cw-table { border-collapse: collapse; table-layout: fixed; font-size: 13px; }
-.cw-table th, .cw-table td:not(.cw-del) { border: 1px solid var(--line-2); }
+.cw-table th:not(:first-child, :last-child), .cw-table td:not(.cw-del, .cw-grip) { border: 1px solid var(--line-2); }
 .cw-table th { height: 32px; padding: 0 9px; text-align: left; font-weight: 600; background: var(--panel-2); white-space: nowrap; }
 .cw-table td { padding: 0; vertical-align: top; }
-.cw-table th:nth-child(1) { width: 110px; }
-.cw-table.w4 th:nth-child(2) { width: 215px; }
-.cw-table.w4 th:nth-child(3) { width: 155px; }
-.cw-table.w4 th:nth-child(4) { width: 170px; }
-.cw-table.w5 th:nth-child(2) { width: 105px; }
-.cw-table.w5 th:nth-child(3) { width: 215px; }
-.cw-table.w5 th:nth-child(4) { width: 110px; }
-.cw-table.w5 th:nth-child(5) { width: 105px; }
-.cw-table th:last-child { width: 36px; border: 0; background: none; }
+.cw-table th:first-child { width: 26px; background: none; }
+.cw-table th:last-child { width: 36px; background: none; }
+.cw-col { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.cw-grip { vertical-align: middle !important; }
+.cw-grip .drag-handle { width: 22px; height: 28px; }
+.cw-table .cw-dragging { opacity: .4; }
+.cw-table .cw-row-before { box-shadow: inset 0 2px 0 var(--blue); }
+.cw-table .cw-row-after { box-shadow: inset 0 -2px 0 var(--blue); }
+.cw-table .cw-col-before { box-shadow: inset 2px 0 0 var(--blue); }
+.cw-table .cw-col-after { box-shadow: inset -2px 0 0 var(--blue); }
 .cw-cell { display: block; width: 100%; min-height: 31px; padding: 7px 9px; border: 0; background: transparent; color: inherit; font: inherit; line-height: 1.4; resize: none; overflow: hidden; outline: none; }
 .cw-cell:focus { background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--blue); }
 .cw-del { width: 36px; vertical-align: middle !important; }

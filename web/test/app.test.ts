@@ -2861,13 +2861,16 @@ test("세차 표: 처음엔 빈 표(내부 4줄·외부 12줄·제품 8줄), 저
     };
 
     const blank = (await send("GET")).body;
-    expect(Object.keys(blank)).toEqual(["inside", "outside", "products"]);
+    expect(Object.keys(blank)).toEqual(["inside", "outside", "products", "cols"]);
+    const identity = { inside: [0, 1, 2, 3], outside: [0, 1, 2, 3], products: [0, 1, 2, 3, 4] };
+    expect(blank.cols).toEqual(identity);
     expect([blank.inside.length, blank.outside.length, blank.products.length]).toEqual([4, 12, 8]);
     expect(blank.inside.every((r: string[]) => r.length === 4 && r.every((c) => c === ""))).toBe(true);
     expect(blank.products.every((r: string[]) => r.length === 5 && r.every((c) => c === ""))).toBe(true);
 
-    const filled = { inside: [["내부세차 1단계", "매트 빼서\n털기", "청소기", "코일 매트"]], outside: [], products: [["실내 세정제", "14,000", "", "", "o"], ["", "", "", "", ""]] };
-    expect(await send("PUT", { ...filled, extra: 1 })).toEqual({ status: 200, body: filled });
+    const filled = { inside: [["내부세차 1단계", "매트 빼서\n털기", "청소기", "코일 매트"]], outside: [], products: [["실내 세정제", "14,000", "", "", "o"], ["", "", "", "", ""]], cols: identity };
+    const { cols, ...rows } = filled;
+    expect(await send("PUT", { ...rows, extra: 1 })).toEqual({ status: 200, body: filled });
     expect((await send("GET")).body).toEqual(filled);
 
     // 같은 화면(client)의 더 오래된 저장(seq)이 늦게 오면 버리고, 다른 화면의 저장은 받는다.
@@ -2889,6 +2892,76 @@ test("세차 표: 처음엔 빈 표(내부 4줄·외부 12줄·제품 8줄), 저
       { ...filled, outside: Array.from({ length: 101 }, () => ["", "", "", ""]) },
     ]) expect((await send("PUT", bad)).status).toBe(400);
     expect((await send("GET")).body).toEqual(newer); // 틀린 저장은 아무것도 바꾸지 않는다
+  } finally {
+    cleanup();
+  }
+});
+
+test("세차 표: 옛 표에는 기본 열 순서를 붙이고, 바꾼 열 순서를 저장하며, 생략한 저장과 늦게 온 저장은 열 순서를 지킨다", async () => {
+  const { call, db, cleanup } = makeApp({ googleEnabled: false });
+  try {
+    const cookie = ownerSession(db);
+    const send = async (method: string, b?: object) => {
+      const r = await call("/api/carwash", { method, cookie, headers: JSON_ORIGIN, body: b ? JSON.stringify(b) : undefined });
+      return { status: r.status, body: (await r.json()) as Record<string, any> };
+    };
+    const identity = { inside: [0, 1, 2, 3], outside: [0, 1, 2, 3], products: [0, 1, 2, 3, 4] };
+    const rows = { inside: [["내부세차", "매트", "청소기", "메모"]], outside: [], products: [] };
+    db.setSetting("carwash", JSON.stringify(rows)); // 열 순서가 없던 옛 자료
+    expect(await send("GET")).toEqual({ status: 200, body: { ...rows, cols: identity } });
+    expect(await send("PUT", rows)).toEqual({ status: 200, body: { ...rows, cols: identity } });
+    expect(JSON.parse(db.getSetting("carwash")!)).toEqual({ ...rows, cols: identity });
+
+    const cols = { inside: [3, 0, 2, 1], outside: [1, 3, 0, 2], products: [4, 2, 0, 3, 1] };
+    const saved = { ...rows, cols };
+    expect(await send("PUT", { ...saved, client: "a", seq: 2 })).toEqual({ status: 200, body: saved });
+    expect((await send("GET")).body).toEqual(saved);
+    expect(JSON.parse(db.getSetting("carwash")!)).toEqual(saved);
+
+    const changed = { ...rows, outside: [["외부세차", "물 뿌리기", "호스", ""]] };
+    const kept = { ...changed, cols };
+    expect(await send("PUT", changed)).toEqual({ status: 200, body: kept });
+    expect((await send("GET")).body).toEqual(kept);
+    expect(JSON.parse(db.getSetting("carwash")!)).toEqual(kept);
+    expect(await send("PUT", { ...rows, cols: identity, client: "a", seq: 1 })).toEqual({ status: 200, body: kept });
+    expect(JSON.parse(db.getSetting("carwash")!)).toEqual(kept);
+  } finally {
+    cleanup();
+  }
+});
+
+test("세차 표: 열 순서의 길이·중복·범위·정수·배열이 틀리면 400이고 저장한 표는 그대로다", async () => {
+  const { call, db, cleanup } = makeApp({ googleEnabled: false });
+  try {
+    const cookie = ownerSession(db);
+    const send = async (method: string, b?: object) => {
+      const r = await call("/api/carwash", { method, cookie, headers: JSON_ORIGIN, body: b ? JSON.stringify(b) : undefined });
+      return { status: r.status, body: (await r.json()) as Record<string, any> };
+    };
+    const cols = { inside: [3, 0, 2, 1], outside: [1, 3, 0, 2], products: [4, 2, 0, 3, 1] };
+    const saved = { inside: [["내부세차", "매트", "청소기", "메모"]], outside: [], products: [], cols };
+    expect(await send("PUT", saved)).toEqual({ status: 200, body: saved });
+    const stored = db.getSetting("carwash");
+    const badCols: unknown[] = [];
+    for (const [key, order] of Object.entries(cols)) {
+      for (const bad of [
+        order.slice(1), [...order, order.length], // 너무 짧거나 긴 배열
+        order.map((n, i) => i === 0 ? order[1] : n), // 중복
+        order.map((n, i) => i === 0 ? order.length : n), // 범위 밖
+        order.map((n, i) => i === 0 ? -1 : n),
+        order.map((n, i) => i === 0 ? 0.5 : n), // 정수가 아님
+        order.map((n, i) => i === 0 ? String(n) : n),
+        "0,1,2,3", {}, null, // 배열이 아님
+      ]) badCols.push({ ...cols, [key]: bad });
+      const { [key]: omitted, ...missing } = cols as Record<string, number[]>;
+      badCols.push(missing);
+    }
+    badCols.push({}, [], "잘못된 열 순서", null);
+    for (const bad of badCols) {
+      expect((await send("PUT", { inside: [], outside: [], products: [], cols: bad })).status, `cols: ${JSON.stringify(bad)}`).toBe(400);
+      expect(db.getSetting("carwash")).toBe(stored); // 틀린 저장은 셀과 열 순서를 모두 바꾸지 않는다
+      expect((await send("GET")).body).toEqual(saved);
+    }
   } finally {
     cleanup();
   }

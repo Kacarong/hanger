@@ -911,10 +911,16 @@ ${body || `<section class="works"><p class="empty reveal">${mine ? "아직 포�
     }
 
     // 세차: three tables the user fills in (inside/outside steps, products), one JSON document (settings.carwash) of
-    // rows of cells. The client saves the whole thing as it is edited.
+    // rows of cells. The client saves the whole thing as it is edited. cols[k] is the order the columns are shown in
+    // (cols[k][i] = which heading is in place i; cells of every row follow the same order).
+    const carwashIdentity = () => Object.fromEntries(Object.entries(CARWASH_TABLES).map(([k, t]) => [k, Array.from({ length: t.width }, (_, i) => i)]));
+    const carwashStored = () => {
+      const d = JSON.parse(db.getSetting("carwash") ?? "null");
+      return d && { ...d, cols: d.cols ?? carwashIdentity() };
+    };
     if (path === "/api/carwash" && method === "GET") {
       const blank = Object.fromEntries(Object.entries(CARWASH_TABLES).map(([k, t]) => [k, Array.from({ length: t.rows }, () => Array(t.width).fill(""))]));
-      return json(JSON.parse(db.getSetting("carwash") ?? "null") ?? blank);
+      return json(carwashStored() ?? { ...blank, cols: carwashIdentity() });
     }
     if (path === "/api/carwash" && method === "PUT") {
       const b = await body(req);
@@ -924,17 +930,24 @@ ${body || `<section class="works"><p class="empty reveal">${mine ? "아직 포�
         if (!Array.isArray(rows) || rows.length > 100 || !rows.every((r) => Array.isArray(r) && r.length === t.width)) return json({ error: "세차 표가 올바르지 않습니다" }, 400);
         out[k] = rows.map((r: unknown[]) => r.map((c) => str(c, 500)));
       }
+      // 열 순서: 없으면(옛 화면) 저장해 둔 순서를 그대로 둔다.
+      const cols = b.cols === undefined ? (carwashStored()?.cols ?? carwashIdentity()) : b.cols;
+      for (const [k, t] of Object.entries(CARWASH_TABLES)) {
+        const c = cols?.[k];
+        if (!Array.isArray(c) || c.length !== t.width || new Set(c).size !== t.width || !c.every((i) => Number.isInteger(i) && i >= 0 && i < t.width)) return json({ error: "세차 표가 올바르지 않습니다" }, 400);
+      }
+      const doc = { ...out, cols: Object.fromEntries(Object.keys(CARWASH_TABLES).map((k) => [k, cols[k]])) };
       const client = str(b.client, 100);
       const seq = typeof b.seq === "number" ? b.seq : 0;
       if (client) {
         const last = carwashSeq.get(client);
-        if (last !== undefined && seq <= last) return json(JSON.parse(db.getSetting("carwash")!)); // 늦게 온 옛 저장
+        if (last !== undefined && seq <= last) return json(carwashStored()); // 늦게 온 옛 저장
         carwashSeq.delete(client); // 다시 넣어 가장 최근 화면으로
         carwashSeq.set(client, seq);
         if (carwashSeq.size > 50) carwashSeq.delete(carwashSeq.keys().next().value!);
       }
-      db.setSetting("carwash", JSON.stringify(out));
-      return json(out);
+      db.setSetting("carwash", JSON.stringify(doc));
+      return json(doc);
     }
 
     // 학점 (계획): the credits still to fill and the courses planned for each coming semester, one JSON document
