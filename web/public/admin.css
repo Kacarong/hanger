@@ -420,6 +420,13 @@ span.note-fold { cursor: default; }
   .cal-item { padding: 1px 2px; font-size: 11px; }
   .cal-item .t { display: none; }
 }
+/* 폰: 칸 폭이 50px 안팎이라 점 대신 얇은 색 막대를 두고, 글씨를 줄여 두 줄까지 보여 준다 */
+@media (max-width: 560px) {
+  .cal-day { padding: 2px 1px; }
+  .cal-item { align-items: stretch; gap: 2px; padding: 1px; font-size: 10px; line-height: 1.25; letter-spacing: -.3px; white-space: normal; }
+  .cal-item .dot { width: 2px; height: auto; border-radius: 1px; }
+  .cal-item span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; word-break: keep-all; overflow-wrap: anywhere; }
+}
 
 /* 시험 */
 .exam { margin: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); display: grid; gap: 10px; }
