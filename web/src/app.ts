@@ -930,8 +930,13 @@ ${body || `<section class="works"><p class="empty reveal">${mine ? "아직 포�
         if (!Array.isArray(rows) || rows.length > 100 || !rows.every((r) => Array.isArray(r) && r.length === t.width)) return json({ error: "세차 표가 올바르지 않습니다" }, 400);
         out[k] = rows.map((r: unknown[]) => r.map((c) => str(c, 500)));
       }
-      // 열 순서: 없으면(옛 화면) 저장해 둔 순서를 그대로 둔다.
-      const cols = b.cols === undefined ? (carwashStored()?.cols ?? carwashIdentity()) : b.cols;
+      // 열 순서가 없는 저장(열 옮기기 전의 옛 화면)은 셀이 기본 순서라고 보고 받는다. 그 사이 다른 화면이 열을 옮겼으면
+      // 옛 화면이 어느 순서로 받은 셀인지 알 수 없어 거부한다(제목과 내용이 어긋나지 않게; 새로고침하면 된다).
+      let cols: any = b.cols;
+      if (cols === undefined) {
+        cols = carwashIdentity();
+        if (JSON.stringify(carwashStored()?.cols ?? cols) !== JSON.stringify(cols)) return json({ error: "다른 화면에서 열 순서를 바꿨습니다. 새로고침해 주세요" }, 409);
+      }
       for (const [k, t] of Object.entries(CARWASH_TABLES)) {
         const c = cols?.[k];
         if (!Array.isArray(c) || c.length !== t.width || new Set(c).size !== t.width || !c.every((i) => Number.isInteger(i) && i >= 0 && i < t.width)) return json({ error: "세차 표가 올바르지 않습니다" }, 400);

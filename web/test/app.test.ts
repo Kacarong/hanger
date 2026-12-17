@@ -2897,7 +2897,7 @@ test("세차 표: 처음엔 빈 표(내부 4줄·외부 12줄·제품 8줄), 저
   }
 });
 
-test("세차 표: 옛 표에는 기본 열 순서를 붙이고, 바꾼 열 순서를 저장하며, 생략한 저장과 늦게 온 저장은 열 순서를 지킨다", async () => {
+test("세차 표: 옛 표에는 기본 열 순서를 붙이고, 바꾼 열 순서를 저장하며, 열을 옮긴 뒤 열 순서 없는 옛 저장은 409", async () => {
   const { call, db, cleanup } = makeApp({ googleEnabled: false });
   try {
     const cookie = ownerSession(db);
@@ -2918,13 +2918,12 @@ test("세차 표: 옛 표에는 기본 열 순서를 붙이고, 바꾼 열 순�
     expect((await send("GET")).body).toEqual(saved);
     expect(JSON.parse(db.getSetting("carwash")!)).toEqual(saved);
 
+    // 열 순서 없이 보내는 옛 화면: 열을 옮긴 뒤에는 셀이 어느 순서인지 알 수 없어 거부하고, 저장한 표는 그대로다.
     const changed = { ...rows, outside: [["외부세차", "물 뿌리기", "호스", ""]] };
-    const kept = { ...changed, cols };
-    expect(await send("PUT", changed)).toEqual({ status: 200, body: kept });
-    expect((await send("GET")).body).toEqual(kept);
-    expect(JSON.parse(db.getSetting("carwash")!)).toEqual(kept);
-    expect(await send("PUT", { ...rows, cols: identity, client: "a", seq: 1 })).toEqual({ status: 200, body: kept });
-    expect(JSON.parse(db.getSetting("carwash")!)).toEqual(kept);
+    expect((await send("PUT", changed)).status).toBe(409);
+    expect((await send("GET")).body).toEqual(saved);
+    expect(await send("PUT", { ...rows, cols: identity, client: "a", seq: 1 })).toEqual({ status: 200, body: saved }); // 늦게 온 옛 저장
+    expect(JSON.parse(db.getSetting("carwash")!)).toEqual(saved);
   } finally {
     cleanup();
   }
