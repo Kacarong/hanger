@@ -896,7 +896,6 @@ test("알림: 기기 구독 → 아침 요약·과제 마감 전·시험 전날�
     await req("/api/tasks", "POST", { kind: "과제", course: "수리학", title: "레포트", due_date: "2026-11-23", due_time: "23:00" });
     await req("/api/tasks", "POST", { title: "지난 일", due_date: "2026-11-20" });
     await req("/api/exams", "POST", { title: "중간고사", course: "토질역학", date: "2026-11-23", time: "10:00", place: "301호" });
-    await req("/api/tasks", "POST", { kind: "과제", title: "여행 계획서", due_date: "2026-11-23", space: "vacation" });
 
     await notifier.tick();
     expect(pushes).toHaveLength(0); // 07:59: nothing yet
@@ -912,7 +911,7 @@ test("알림: 기기 구독 → 아침 요약·과제 마감 전·시험 전날�
     expect(morning).toMatchObject({ title: "오늘 할 일 1개 · 지난 일 1개", url: "/admin#today" });
     expect(morning.body).toContain("· 운동");
     expect(morning.body).toContain("시험 D-1 · 토질역학");
-    expect(morning.body).toContain("내일 마감 과제 2개");
+    expect(morning.body).toContain("내일 마감 과제 1개");
     // VAPID: a JWT for the push service's origin, signed with the key the browser subscribed with.
     const m = phone.headers.get("Authorization")!.match(/^vapid t=([^,]+), k=(.+)$/)!;
     expect(m[2]).toBe(info.publicKey);
@@ -931,11 +930,8 @@ test("알림: 기기 구독 → 아침 요약·과제 마감 전·시험 전날�
     pushes.length = 0;
     clock = new Date("2026-11-22T20:01:00+09:00");
     await notifier.tick();
-    const evening = pushes.map((p) => decryptPush(p.body, ua, auth) as { title: string; body: string; url: string });
-    expect(evening.map((n) => n.title).sort()).toEqual(["내일 마감 과제 1개", "내일 시험 · 토질역학", "방학 · 내일 마감 과제 1개"]);
-    // Each opens the tab that lists them.
-    expect(evening.find((n) => n.title === "내일 마감 과제 1개")).toMatchObject({ body: "· [수리학] 레포트 23:00", url: "/admin#tasks" });
-    expect(evening.find((n) => n.title.startsWith("방학"))).toMatchObject({ body: "· 여행 계획서", url: "/admin#vacation" });
+    const evening = pushes.map((p) => decryptPush(p.body, ua, auth) as { title: string; body: string });
+    expect(evening.map((n) => n.title).sort()).toEqual(["내일 마감 과제 1개", "내일 시험 · 토질역학"]);
     expect(evening.find((n) => n.title.startsWith("내일 시험"))!.body).toContain("토질역학 중간고사 · 10:00 · 301호");
     // An hour before a deadline with a time.
     pushes.length = 0;
@@ -1125,7 +1121,7 @@ test("노트 탭 나누기: 취업 노트는 취업 탭 목록에만, 하위 노
     const sub = await make({ title: "토익", parent_id: job.id, space: "" }); // parent wins
     expect([plain.space, job.space, sub.space]).toEqual(["", "career", "career"]);
     expect((await req("/api/notes", "POST", { title: "x", space: "nope" })).status).toBe(400);
-    expect((await req("/api/notes", "POST", { title: "x", space: "vacation" })).status).toBe(400); // 방학은 할 일 탭
+    expect((await req("/api/notes", "POST", { title: "x", space: "vacation" })).status).toBe(400); // 방학 탭은 없앰
 
     expect(await titles("")).toEqual(["수업 메모 계획"]);
     expect(await titles("space=career")).toEqual(["취업 계획", "토익"]);
@@ -1134,35 +1130,6 @@ test("노트 탭 나누기: 취업 노트는 취업 탭 목록에만, 하위 노
     const found = ((await (await req("/api/search?q=계획", "GET")).json()) as { notes: { title: string; space: string }[] }).notes;
     expect(found.map((n) => [n.title, n.space]).sort()).toEqual([["수업 메모 계획", ""], ["취업 계획", "career"]]);
     expect(((await (await req(`/api/notes/${job.id}`, "GET")).json()) as { space: string }).space).toBe("career");
-  } finally {
-    cleanup();
-  }
-});
-
-test("방학 탭: 방학 할 일은 space=vacation 목록에만, 할 일·과제 목록(space=)에는 안 나오고 오늘·전체 목록에는 나옴", async () => {
-  const clock = new Date("2026-12-16T03:00:00Z");
-  const { call, db, cleanup } = makeApp({ googleEnabled: false, now: () => clock });
-  try {
-    const cookie = ownerSession(db);
-    const req = (path: string, method: string, b?: object) => call(path, { method, cookie, headers: JSON_ORIGIN, body: b ? JSON.stringify(b) : undefined });
-    const titles = async (q: string) => ((await (await req(`/api/tasks?${q}`, "GET")).json()) as { title: string }[]).map((t) => t.title).sort();
-
-    const plain = (await (await req("/api/tasks", "POST", { title: "레포트" })).json()) as { space: string };
-    const vac = (await (await req("/api/tasks", "POST", { title: "운전면허", space: "vacation", category: "오늘 할 일", due_date: "2026-12-16" })).json()) as { id: number; space: string };
-    expect([plain.space, vac.space]).toEqual(["", "vacation"]);
-    expect((await req("/api/tasks", "POST", { title: "x", space: "career" })).status).toBe(400);
-
-    expect(await titles("space=")).toEqual(["레포트"]);
-    expect(await titles("space=vacation")).toEqual(["운전면허"]);
-    expect(await titles("space=vacation&done=0")).toEqual(["운전면허"]);
-    expect(await titles("")).toEqual(["레포트", "운전면허"]);
-
-    // Editing keeps it in 방학; checking it off moves it to 끝낸 것 there.
-    await req(`/api/tasks/${vac.id}`, "PATCH", { title: "운전면허 필기", done: true });
-    expect(await titles("space=vacation&done=1")).toEqual(["운전면허 필기"]);
-    expect(await titles("space=&done=1")).toEqual([]);
-    const today = (await (await req("/api/today", "GET")).json()) as { doneToday: { title: string; space: string }[] };
-    expect(today.doneToday.map((t) => [t.title, t.space])).toEqual([["운전면허 필기", "vacation"]]);
   } finally {
     cleanup();
   }
@@ -1687,7 +1654,7 @@ test("공부 날짜가 꼭 있어야 하던 DB를 열면 공부는 그대로, �
     `);
     raw.close();
     let db = openDb(path);
-    db.insertTask({ kind: "공부", category: "오늘 할 일", priority: 0, title: "2장, 3장 공부", course: "구조역학", due_date: "2026-11-23", due_time: null, note: "", space: "" });
+    db.insertTask({ kind: "공부", category: "오늘 할 일", priority: 0, title: "2장, 3장 공부", course: "구조역학", due_date: "2026-11-23", due_time: null, note: "" });
     db.raw.query("UPDATE tasks SET study_id = 1").run();
     db.raw.close();
     db = openDb(path); // opening again leaves it as it is
@@ -1715,7 +1682,7 @@ test("없앤 기능이 남긴 것(시험 공부 계획 칸, 구글로 보내기 
       INSERT INTO settings (key, value) VALUES ('gcal_push_error', ''), ('study_range', '{"from":"2026-11-23","to":"2026-12-17"}'), ('backup_last', '2026-11-25');
     `);
     const exam = db.insertExam({ title: "중간고사", course: "토질역학", date: "2026-11-30", time: null, place: "", scope: "", note: "", color: "" });
-    const task = db.insertTask({ kind: "공부", category: "", priority: 0, title: "1장 복습", course: "토질역학", due_date: "2026-11-20", due_time: null, note: "", space: "" });
+    const task = db.insertTask({ kind: "공부", category: "", priority: 0, title: "1장 복습", course: "토질역학", due_date: "2026-11-20", due_time: null, note: "" });
     db.raw.query("UPDATE tasks SET exam_id = ? WHERE id = ?").run(exam.id, task.id);
     db.raw.close();
 

@@ -3,7 +3,7 @@ import { mkdirSync, existsSync, readdirSync, readFileSync, rmSync } from "node:f
 import { join, relative } from "node:path";
 import { cleanBlocks, editRuns, richOrNone } from "./blocks";
 import { noteHtml } from "./note-html";
-import { ATTACH_TARGETS, CATEGORIES, CLASS_CHANGE_KINDS, COURSE_COLORS, EXAM_COLORS, EXPENSE_KINDS, GRADES, TERMS, SECTION_LAYOUTS, TASK_CATEGORIES, TASK_KINDS, TASK_PRIORITIES, TASK_SPACES, type AttachedFile, type Block, type ClassChangeFields, type CourseFields, type CourseTime, type Db, type ExamFields, type ExpenseFields, type ExpenseRow, type FileRow, type PortfolioFields, type PortfolioItem, type StudyFields, type TaskFields } from "./db";
+import { ATTACH_TARGETS, CATEGORIES, CLASS_CHANGE_KINDS, COURSE_COLORS, EXAM_COLORS, EXPENSE_KINDS, GRADES, TERMS, SECTION_LAYOUTS, TASK_CATEGORIES, TASK_KINDS, TASK_PRIORITIES, type AttachedFile, type Block, type ClassChangeFields, type CourseFields, type CourseTime, type Db, type ExamFields, type ExpenseFields, type ExpenseRow, type FileRow, type PortfolioFields, type PortfolioItem, type StudyFields, type TaskFields } from "./db";
 import { createBackup } from "./backup";
 import { eventWhen } from "./gcal";
 import { GoogleError, type CalendarEvent, type EventBody, type Google } from "./google";
@@ -17,7 +17,7 @@ const CALENDAR_MAX_DAYS = 62; // longest range /api/calendar serves (a 6-week mo
 const UPCOMING_DAYS = 3; // 과제 due within this many days show up on the today screen
 const EXAM_DAYS = 14; // exams within this many days show up on the today screen
 const SEARCH_LIMIT = 20; // results of each kind /api/search gives
-const NOTE_SPACES = ["", "career"]; // note tabs: 노트, 취업 (notes.space). 방학 is a task tab (tasks.space).
+const NOTE_SPACES = ["", "career"]; // note tabs: 노트, 취업 (notes.space)
 const CREDIT_KINDS = ["전필", "전선", "필교", "균교", "자선"]; // 학점 계획의 이수 구분
 // 세차 표: 표마다 칸 수와 처음 깔리는 빈 줄 수 (내부세차·외부세차 = 단계·작업·제품/도구·비고, 제품 = 종류·가격·제품명·비고·필수)
 const CARWASH_TABLES = { inside: { width: 4, rows: 4 }, outside: { width: 4, rows: 12 }, products: { width: 5, rows: 8 } };
@@ -275,10 +275,6 @@ export function createApp(cfg: AppConfig, db: Db, google: Google) {
     if ("priority" in b) {
       if (!TASK_PRIORITIES.includes(b.priority as number)) return "우선순위가 올바르지 않습니다";
       out.priority = b.priority as number;
-    }
-    if ("space" in b) {
-      if (!TASK_SPACES.includes(b.space as string)) return "없는 할 일 탭입니다";
-      out.space = b.space as string;
     }
     if ("title" in b) {
       out.title = str(b.title, 200);
@@ -780,15 +776,14 @@ ${body || `<section class="works"><p class="empty reveal">${mine ? "아직 포�
       if ((from && !isDate(from)) || (to && !isDate(to))) return json({ error: "날짜가 올바르지 않습니다" }, 400);
       db.queueStudies(today());
       db.promoteLaterTasks(today());
-      // space: only that tab's tasks (할 일·과제 "" or 방학 "vacation"); without it, every task (캘린더).
-      return json(db.listTasks({ done: done === null ? undefined : done === "1", from, to, kind: q.get("kind") ?? undefined, space: q.get("space") ?? undefined }));
+      return json(db.listTasks({ done: done === null ? undefined : done === "1", from, to, kind: q.get("kind") ?? undefined }));
     }
 
     if (path === "/api/tasks" && method === "POST") {
       const f = taskFields(await body(req));
       if (typeof f === "string") return json({ error: f }, 400);
       if (!f.title) return json({ error: "제목을 입력해 주세요" }, 400);
-      return json(db.insertTask({ kind: "할 일", category: "", priority: 0, course: "", due_date: null, due_time: null, note: "", space: "", ...f, title: f.title }), 201);
+      return json(db.insertTask({ kind: "할 일", category: "", priority: 0, course: "", due_date: null, due_time: null, note: "", ...f, title: f.title }), 201);
     }
 
     // 시험: every exam (soonest first; the client splits off past ones).
@@ -1083,7 +1078,7 @@ ${body || `<section class="works"><p class="empty reveal">${mine ? "아직 포�
       const b = await body(req);
       const parent = b.parent_id === undefined || b.parent_id === null ? null : db.getNote(Number(b.parent_id));
       if (b.parent_id !== undefined && b.parent_id !== null && !parent) return json({ error: "상위 노트를 찾을 수 없습니다" }, 404);
-      // A sub-note stays in its parent's tab. Notes of the other tabs (방학, 취업) stay on this site.
+      // A sub-note stays in its parent's tab. Notes of the other tabs (취업) stay on this site.
       const space = parent ? parent.space : str(b.space, 20);
       if (!NOTE_SPACES.includes(space)) return json({ error: "없는 노트 탭입니다" }, 400);
       // Under a Notion page (the parent note's page, or the page chosen for new notes) it becomes a Notion page too.

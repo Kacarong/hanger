@@ -41,7 +41,6 @@ export type TaskRow = {
   due_date: string | null; // YYYY-MM-DD in Asia/Seoul
   due_time: string | null; // HH:MM
   note: string;
-  space: string; // which tab lists it: "" = 할 일·과제, "vacation" = 방학 (TASK_SPACES)
   done: number;
   done_at: string | null; // YYYY-MM-DD the task was checked off
   created_at: string;
@@ -56,8 +55,7 @@ export const TASK_KINDS = ["할 일", "과제", "공부"];
 // The 할 일·과제 tab groups tasks by these; a task may have none ("").
 export const TASK_CATEGORIES = ["오늘 할 일", "나중에 할 일", "꾸준히 할 일"];
 export const TASK_PRIORITIES = [0, 1];
-export const TASK_SPACES = ["", "vacation"];
-export type TaskFields = Pick<TaskRow, "kind" | "category" | "priority" | "title" | "course" | "due_date" | "due_time" | "note" | "space">;
+export type TaskFields = Pick<TaskRow, "kind" | "category" | "priority" | "title" | "course" | "due_date" | "due_time" | "note">;
 
 // An exam on the 시험 tab.
 export type ExamRow = {
@@ -109,7 +107,7 @@ export type ClassChangeFields = Omit<ClassChangeRow, "id" | "created_at">;
 // so it shows up on the today screen and the calendar.
 export { BLOCK_TYPES, NOTE_MAX_BLOCKS, NOTE_MAX_TEXT, blockTitle, type Block } from "./blocks";
 // version goes up on every write; a save must name the version it started from (see saveNote).
-// space: which tab the note lives in ("" = 노트, else a NOTE_SPACES key such as "vacation").
+// space: which tab the note lives in ("" = 노트, else a NOTE_SPACES key such as "career").
 export type NoteRow = { id: number; title: string; blocks: Block[]; version: number; parent_id: number | null; space: string; created_at: string; updated_at: string };
 type NoteRecord = Omit<NoteRow, "blocks"> & { blocks: string };
 
@@ -304,7 +302,6 @@ export function openDb(path: string) {
   db.exec("CREATE INDEX IF NOT EXISTS tasks_note ON tasks (note_id)");
   if (!taskCols.includes("category")) db.exec("ALTER TABLE tasks ADD COLUMN category TEXT NOT NULL DEFAULT ''");
   if (!taskCols.includes("priority")) db.exec("ALTER TABLE tasks ADD COLUMN priority INTEGER NOT NULL DEFAULT 0");
-  if (!taskCols.includes("space")) db.exec("ALTER TABLE tasks ADD COLUMN space TEXT NOT NULL DEFAULT ''");
   const examCols = (db.query("PRAGMA table_info(exams)").all() as { name: string }[]).map((c) => c.name);
   if (!examCols.includes("color")) db.exec("ALTER TABLE exams ADD COLUMN color TEXT NOT NULL DEFAULT ''");
   if (!taskCols.includes("study_id")) db.exec("ALTER TABLE tasks ADD COLUMN study_id INTEGER");
@@ -609,7 +606,7 @@ export function openDb(path: string) {
       return files;
     }),
     // from/to are inclusive YYYY-MM-DD bounds on due_date; a bound excludes undated tasks.
-    listTasks(opts: { done?: boolean; from?: string; to?: string; kind?: string; doneOn?: string; space?: string }): TaskRow[] {
+    listTasks(opts: { done?: boolean; from?: string; to?: string; kind?: string; doneOn?: string }): TaskRow[] {
       const where: string[] = [];
       const args: (string | number)[] = [];
       if (opts.done !== undefined) {
@@ -632,10 +629,6 @@ export function openDb(path: string) {
         where.push("done_at = ?");
         args.push(opts.doneOn);
       }
-      if (opts.space !== undefined) {
-        where.push("tasks.space = ?");
-        args.push(opts.space);
-      }
       const sql = `${TASK_SELECT} ${where.length ? "WHERE " + where.join(" AND ") : ""} ${TASK_ORDER}`;
       return db.query(sql).all(...args) as TaskRow[];
     },
@@ -644,7 +637,7 @@ export function openDb(path: string) {
     },
     insertTask(t: TaskFields): TaskRow {
       const id = (
-        db.query("INSERT INTO tasks (kind, category, priority, title, course, due_date, due_time, note, space) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id").get(t.kind, t.category, t.priority, t.title, t.course, t.due_date, t.due_time, t.note, t.space) as { id: number }
+        db.query("INSERT INTO tasks (kind, category, priority, title, course, due_date, due_time, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id").get(t.kind, t.category, t.priority, t.title, t.course, t.due_date, t.due_time, t.note) as { id: number }
       ).id;
       return db.query(`${TASK_SELECT} WHERE tasks.id = ?`).get(id) as TaskRow;
     },

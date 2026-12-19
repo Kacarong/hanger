@@ -85,16 +85,14 @@ export function createNotifier(opts: { db: Db; subject: string; now: () => Date 
     }
     if (s.homework) {
       const hw = db.listTasks({ done: false, from: d, to: addDays(d, 1), kind: "과제" });
-      // One per tab (할 일·과제, 방학), so tapping it opens the tab that lists them.
-      for (const [space, tab] of [["", "tasks"], ["vacation", "vacation"]]) {
-        const tomorrow = hw.filter((t) => t.due_date === addDays(d, 1) && t.space === space);
-        if (!tomorrow.length) continue;
+      const tomorrow = hw.filter((t) => t.due_date === addDays(d, 1));
+      if (tomorrow.length) {
         out.push({
-          key: space ? `hw-eve:${space}:${d}` : `hw-eve:${d}`,
+          key: `hw-eve:${d}`,
           when: at(d, EVENING),
-          title: `${space ? "방학 · " : ""}내일 마감 과제 ${tomorrow.length}개`,
+          title: `내일 마감 과제 ${tomorrow.length}개`,
           body: tomorrow.map((t) => `· ${t.course ? `[${t.course}] ` : ""}${t.title}${t.due_time ? ` ${t.due_time}` : ""}`).join("\n"),
-          url: `/admin#${tab}`,
+          url: "/admin#tasks",
         });
       }
       for (const t of hw.filter((t) => t.due_time)) {
@@ -103,7 +101,7 @@ export function createNotifier(opts: { db: Db; subject: string; now: () => Date 
           when: new Date(at(t.due_date!, t.due_time!).getTime() - 3600_000),
           title: `과제 마감 1시간 전`,
           body: `${t.course ? `[${t.course}] ` : ""}${t.title} · ${t.due_time}까지`,
-          url: t.space === "vacation" ? "/admin#vacation" : "/admin#tasks",
+          url: "/admin#tasks",
         });
       }
     }
